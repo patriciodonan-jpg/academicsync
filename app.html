@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SchoolSync sign in</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root{--navy:#0b2a4a;--teal:#14b8a6;--bg:#fff;--soft:#f2f7f9;--text:#0b2a4a;--muted:#51647a;--line:#dbe5ec}
+@media(prefers-color-scheme:dark){:root{--bg:#07182b;--soft:#0c2340;--text:#eef5fa;--muted:#a9bdd1;--line:#1d3a5c}}
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:860px;margin:auto;padding:16px 20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:1.3rem;color:var(--text);text-decoration:none}.brand b{color:var(--teal)}
+form{display:grid;gap:10px;margin:12px 0}
+input,select,textarea,button{font:inherit;padding:11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);width:100%}
+button{background:#0b2a4a;color:#fff;border:2px solid var(--teal);font-weight:700;cursor:pointer;width:auto;justify-self:start}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+nav button{background:var(--soft);color:var(--text);border-color:var(--line)}nav button[aria-current=true]{border-color:var(--teal)}
+.card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row button{padding:5px 10px;background:transparent;color:var(--text);border-color:var(--line)}
+#msg{color:#d97706;min-height:1.5em}small{color:var(--muted)}
+#login{max-width:380px;margin:40px auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a class="brand" href="index.html">School<b>Sync</b></a><div><small id="who"></small> <button id="out" hidden>Sign out</button></div></header>
+<p id="msg" role="status"></p>
+<form id="login" hidden>
+  <h1>Sign in</h1>
+  <input name="email" type="email" placeholder="Email" autocomplete="username" required aria-label="Email">
+  <input name="password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="Password">
+  <button>Sign in</button>
+  <small>Forgot your password? Ask your school administrator.</small>
+</form>
+<main id="dash" hidden><nav id="tabs"></nav><div id="view"></div></main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script>
+// The publishable key is meant to be public. The database rules decide who can see what.
+// Never put the service_role or secret key in this file.
+const db = supabase.createClient("https://eqyrogiaciyghzupukts.supabase.co", "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4");
+const $ = s => document.querySelector(s);
+const say = t => { $("#msg").textContent = t || ""; };
+let me, school;
+
+// Text is always set with textContent, so names typed by users can never run as code.
+function el(tag, text, attrs = {}) { const e = document.createElement(tag); if (text != null) e.textContent = text; Object.assign(e, attrs); return e; }
+async function get(table, cols = "*") {
+  const { data, error } = await db.from(table).select(cols).eq("school_id", school);
+  if (error) throw error;
+  return data;
+}
+async function run(promise) {
+  const { error } = await promise;
+  if (error) { say(error.code === "23503" ? "This is still in use, so it cannot be removed or saved." : error.message); return false; }
+  say("Saved."); return true;
+}
+function card(title) { const c = el("div", null, { className: "card" }); c.append(el("h2", title)); $("#view").append(c); return c; }
+function list(c, rows, label, onRemove, action = "Remove") {
+  if (!rows.length) c.append(el("small", "Nothing here yet."));
+  rows.forEach(r => {
+    const line = el("div", null, { className: "row" }); line.append(el("span", label(r)));
+    if (onRemove) line.append(el("button", action, { type: "button", onclick: async () => { if (confirm(action + " " + label(r) + "?")) { if (await onRemove(r)) show(current); } } }));
+    c.append(line);
+  });
+}
+// fields: [name, placeholder] for text, or [name, placeholder, [[value,label]...], optional]
+function form(c, fields, button, submit) {
+  const f = el("form");
+  fields.forEach(([name, ph, options, optional]) => {
+    let i;
+    if (options) {
+      i = el("select"); i.append(el("option", ph, { value: "" }));
+      options.forEach(([v, t]) => i.append(el("option", t, { value: v })));
+    } else i = el(name === "body" ? "textarea" : "input", null, { placeholder: ph });
+    i.name = name; i.required = !optional; i.setAttribute("aria-label", ph); f.append(i);
+  });
+  const b = el("button", button); f.append(b);
+  f.onsubmit = async e => {
+    e.preventDefault(); b.disabled = true;
+    const v = Object.fromEntries(new FormData(f));
+    Object.keys(v).forEach(k => { v[k] = v[k].trim() || null; });
+    if (await submit(v)) show(current);
+    b.disabled = false;
+  };
+  c.append(f);
+}
+const add = (table, v) => run(db.from(table).insert({ ...v, school_id: school }));
+const remove = (table, match) => run(db.from(table).delete().match({ ...match, school_id: school }));
+const opts = (rows, label, key = "id") => rows.map(r => [r[key], label(r)]);
+const name = (rows, id, key = "id") => { const r = rows.find(x => x[key] === id); return r ? (r.name || r.full_name) : "?"; };
+
+const tabs = {
+  async Classes() { for (const [t, title, one] of [["classes", "Classes", "Class"], ["subjects", "Subjects", "Subject"]]) {
+    const rows = await get(t), c = card(title);
+    list(c, rows, r => r.name, r => remove(t, { id: r.id }));
+    form(c, [["name", one + " name"]], "Add " + one.toLowerCase(), v => add(t, v));
+  } },
+  async People() {
+    const rows = await get("members"), c = card("People");
+    list(c, rows, r => `${r.full_name} (${r.role})`);
+    const n = card("Add a person");
+    n.append(el("small", "Their login (email and password) must be created first."));
+    form(n, [["name", "Full name"], ["email", "Login email"], ["role", "Choose role", [["teacher","Teacher"],["bursar","Bursar"],["student","Student"],["parent","Parent"]]]], "Add person",
+      v => run(db.rpc("add_member", { s: school, member_email: v.email, new_role: v.role, new_name: v.name })));
+  },
+  async Students() {
+    const [rows, classes, members, links] = await Promise.all([get("students"), get("classes"), get("members"), get("guardians")]);
+    const c = card("Students");
+    list(c, rows, r => `${r.full_name}, ${name(classes, r.class_id)}`, r => remove("students", { id: r.id }));
+    const of = role => opts(members.filter(m => m.role === role), m => m.full_name, "user_id");
+    form(c, [["full_name", "Student's full name"], ["class_id", "Choose class", opts(classes, x => x.name)], ["user_id", "Student login (optional)", of("student"), true]], "Add student", v => add("students", v));
+    const p = card("Parents and their wards");
+    list(p, links, l => `${name(members, l.parent_id, "user_id")} → ${name(rows, l.student_id)}`, l => remove("guardians", { parent_id: l.parent_id, student_id: l.student_id }), "Unlink");
+    form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(rows, x => x.full_name)]], "Link parent", v => add("guardians", v));
+  },
+  async Teachers() {
+    const [rows, classes, subjects, members] = await Promise.all([get("teacher_assignments"), get("classes"), get("subjects"), get("members")]);
+    const c = card("Who teaches what");
+    list(c, rows, r => `${name(members, r.teacher_id, "user_id")}: ${name(subjects, r.subject_id)}, ${name(classes, r.class_id)}${r.ends_on ? " (until " + r.ends_on + ")" : ""}`, r => remove("teacher_assignments", { id: r.id }));
+    form(c, [["teacher_id", "Choose teacher", opts(members.filter(m => m.role === "teacher"), m => m.full_name, "user_id")], ["class_id", "Choose class", opts(classes, x => x.name)], ["subject_id", "Choose subject", opts(subjects, x => x.name)]], "Assign", v => add("teacher_assignments", v));
+  },
+  async Announcements() {
+    const rows = await get("announcements"), c = card("Announcements");
+    rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    form(c, [["title", "Title"], ["body", "Message"]], "Publish", v => add("announcements", v));
+    list(c, rows, r => `${r.title}: ${r.body}`, r => remove("announcements", { id: r.id }));
+  }
+};
+let current = "Classes";
+async function show(tab) {
+  current = tab; $("#view").replaceChildren();
+  [...$("#tabs").children].forEach(b => b.setAttribute("aria-current", b.textContent === tab));
+  try { await tabs[tab](); } catch (e) { say("Could not load: " + e.message); }
+}
+async function start() {
+  const { data: { session } } = await db.auth.getSession();
+  $("#login").hidden = !!session; $("#out").hidden = !session; $("#dash").hidden = true;
+  if (!session) return;
+  const { data, error } = await db.from("members").select("school_id,role,full_name,schools(name)").eq("user_id", session.user.id).eq("active", true);
+  if (error) return say(error.message);
+  me = data.find(m => m.role === "principal") || data[0];
+  if (!me) return say("Your login is not linked to a school yet.");
+  school = me.school_id;
+  $("#who").textContent = `${me.full_name}, ${me.schools.name}`;
+  if (me.role !== "principal") return say(`Signed in. The ${me.role} portal is coming soon.`);
+  $("#dash").hidden = false;
+  $("#tabs").replaceChildren(...Object.keys(tabs).map(t => el("button", t, { type: "button", onclick: () => { say(); show(t); } })));
+  show(current);
+}
+$("#login").onsubmit = async e => {
+  e.preventDefault(); say("Signing in…");
+  const v = new FormData(e.target);
+  const { error } = await db.auth.signInWithPassword({ email: v.get("email"), password: v.get("password") });
+  if (error) return say(error.message);
+  e.target.reset(); say(); start();
+};
+$("#out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+start().catch(e => say(e.message));
+</script>
+</body>
+</html>
