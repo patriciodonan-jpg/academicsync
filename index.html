@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="nebula">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SchoolSync: School Management and E-Learning</title>
@@ -49,10 +49,7 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;translate:0}}
 </style>
 <link rel="stylesheet" href="themes.css">
-<script>
-// Try a colour theme by adding ?theme=nebula, aurora, royal or ember to the address. ?theme=classic goes back.
-try { const t = new URLSearchParams(location.search).get("theme"); if (t) localStorage.setItem("ss-theme", t); const u = t || localStorage.getItem("ss-theme"); if (u) document.documentElement.dataset.theme = u; } catch {}
-</script>
+<script src="theme.js"></script>
 </head>
 <body>
 <header><div class="wrap">
@@ -62,7 +59,7 @@ try { const t = new URLSearchParams(location.search).get("theme"); if (t) localS
 <main class="wrap">
 <div class="hero">
 <div>
-<h1>One School. One Connected Experience.</h1>
+<h1 class="shine">One School. One Connected Experience.</h1>
 <p class="lead">Lessons, quizzes, results, fees and announcements in one place, for private schools in Ghana. Teachers, students and parents each get their own portal.</p>
 <a class="btn" href="#demo">Book a demo</a>
 </div>

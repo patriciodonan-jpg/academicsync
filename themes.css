@@ -14,7 +14,7 @@
 :root[data-theme=nebula] .ring circle{stroke:#171e31}:root[data-theme=nebula] .ring circle.fill{stroke:#38bdf8}
 :root[data-theme=nebula] .bars i{background:linear-gradient(#db2777,#38bdf8)}
 :root[data-theme=nebula] .tiles svg,:root[data-theme=nebula] .drop svg{color:#38bdf8}
-:root[data-theme=nebula] h1:not(.hello h1):not(.page h1){background-image:linear-gradient(100deg,#f3f5ff 35%,#38bdf8,#db2777,#f3f5ff 80%)}
+:root[data-theme=nebula] h1.shine{background-image:linear-gradient(100deg,#f3f5ff 35%,#38bdf8,#db2777,#f3f5ff 80%)}
 :root[data-theme=nebula] body.in nav{background:#121727!important;border:1px solid #252d45}
 :root[data-theme=nebula] body.in #tabs button{border-color:transparent}
 :root[data-theme=nebula] body.in #tabs button[aria-current=true]{background:linear-gradient(100deg,#1d4ed8,#db2777)!important;color:#fff!important}
@@ -33,7 +33,7 @@
 :root[data-theme=aurora] .ring circle{stroke:#102523}:root[data-theme=aurora] .ring circle.fill{stroke:#2dd4bf}
 :root[data-theme=aurora] .bars i{background:linear-gradient(#65a30d,#2dd4bf)}
 :root[data-theme=aurora] .tiles svg,:root[data-theme=aurora] .drop svg{color:#2dd4bf}
-:root[data-theme=aurora] h1:not(.hello h1):not(.page h1){background-image:linear-gradient(100deg,#effdf8 35%,#2dd4bf,#65a30d,#effdf8 80%)}
+:root[data-theme=aurora] h1.shine{background-image:linear-gradient(100deg,#effdf8 35%,#2dd4bf,#65a30d,#effdf8 80%)}
 :root[data-theme=aurora] body.in nav{background:#0c1c1b!important;border:1px solid #1c3a35}
 :root[data-theme=aurora] body.in #tabs button{border-color:transparent}
 :root[data-theme=aurora] body.in #tabs button[aria-current=true]{background:linear-gradient(100deg,#0f766e,#65a30d)!important;color:#fff!important}
@@ -52,7 +52,7 @@
 :root[data-theme=royal] .ring circle{stroke:#efedff}:root[data-theme=royal] .ring circle.fill{stroke:#7c3aed}
 :root[data-theme=royal] .bars i{background:linear-gradient(#a855f7,#7c3aed)}
 :root[data-theme=royal] .tiles svg,:root[data-theme=royal] .drop svg{color:#7c3aed}
-:root[data-theme=royal] h1:not(.hello h1):not(.page h1){background-image:linear-gradient(100deg,#1e1b4b 35%,#7c3aed,#a855f7,#1e1b4b 80%)}
+:root[data-theme=royal] h1.shine{background-image:linear-gradient(100deg,#1e1b4b 35%,#7c3aed,#a855f7,#1e1b4b 80%)}
 :root[data-theme=royal] body.in nav{background:#ffffff!important;border:1px solid #e3e0fa}
 :root[data-theme=royal] body.in #tabs button{border-color:transparent}
 :root[data-theme=royal] body.in #tabs button[aria-current=true]{background:linear-gradient(100deg,#4f46e5,#a855f7)!important;color:#fff!important}
@@ -71,7 +71,17 @@
 :root[data-theme=ember] .ring circle{stroke:#fff0e1}:root[data-theme=ember] .ring circle.fill{stroke:#ea580c}
 :root[data-theme=ember] .bars i{background:linear-gradient(#f59e0b,#ea580c)}
 :root[data-theme=ember] .tiles svg,:root[data-theme=ember] .drop svg{color:#ea580c}
-:root[data-theme=ember] h1:not(.hello h1):not(.page h1){background-image:linear-gradient(100deg,#3b1d0f 35%,#ea580c,#f59e0b,#3b1d0f 80%)}
+:root[data-theme=ember] h1.shine{background-image:linear-gradient(100deg,#3b1d0f 35%,#ea580c,#f59e0b,#3b1d0f 80%)}
 :root[data-theme=ember] body.in nav{background:#ffffff!important;border:1px solid #f4e1d0}
 :root[data-theme=ember] body.in #tabs button{border-color:transparent}
 :root[data-theme=ember] body.in #tabs button[aria-current=true]{background:linear-gradient(100deg,#c2410c,#f59e0b)!important;color:#fff!important}
+
+/* Floating theme button */
+#look{position:fixed!important;right:16px;bottom:18px;z-index:20;width:48px!important;height:48px;padding:0!important;border-radius:50%!important;font-size:1.4rem;line-height:1;display:grid;place-items:center;background:#0b2a4a!important;color:#fff!important;border:2px solid var(--teal)!important;box-shadow:0 8px 24px #00000055}
+#look.spin{animation:look-spin .45s ease-out}@keyframes look-spin{from{rotate:-180deg;scale:.7}}
+#look-name{position:fixed;right:74px;bottom:28px;z-index:20;padding:5px 14px;border-radius:20px;background:#0b2a4a;color:#fff;font:600 .85rem system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .25s}
+#look-name.on{opacity:1}
+body.in{padding-bottom:80px}
+@media(max-width:799px){body.in{padding-bottom:150px}body.in #look{bottom:82px}body.in #look-name{bottom:92px}}
+@media(prefers-reduced-motion:reduce){#look.spin{animation:none}}
+:root[data-theme] .seg button[aria-pressed=false]{color:var(--muted);border:1px solid var(--line)}

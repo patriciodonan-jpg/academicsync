@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="nebula">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
@@ -85,10 +85,7 @@ meter{display:block;width:100%;max-width:260px;height:10px}
 input.score{width:96px;text-align:right}
 </style>
 <link rel="stylesheet" href="themes.css">
-<script>
-// Try a colour theme by adding ?theme=nebula, aurora, royal or ember to the address. ?theme=classic goes back.
-try { const t = new URLSearchParams(location.search).get("theme"); if (t) localStorage.setItem("ss-theme", t); const u = t || localStorage.getItem("ss-theme"); if (u) document.documentElement.dataset.theme = u; } catch {}
-</script>
+<script src="theme.js"></script>
 </head>
 <body>
 <div class="wrap">
