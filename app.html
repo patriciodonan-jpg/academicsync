@@ -20,7 +20,7 @@ nav button{background:var(--soft);color:var(--text);border-color:var(--line)}nav
 .card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border:0}.row button{padding:5px 10px;background:transparent;color:var(--text);border-color:var(--line)}
-#msg{color:#d97706;min-height:1.5em}small{color:var(--muted)}
+#msg{color:#b45309;min-height:1.5em}fieldset{border:0;margin:14px 0}legend{font-weight:700}label{display:flex;gap:10px;align-items:center;padding:9px 0}label input{width:auto}small{color:var(--muted)}
 #login{max-width:380px;margin:40px auto}
 </style>
 </head>
@@ -113,6 +113,12 @@ const tabs = {
     list(c, rows, r => `${r.full_name}, ${name(classes, r.class_id)}`, r => remove("students", { id: r.id }));
     const of = role => opts(members.filter(m => m.role === role), m => m.full_name, "user_id");
     form(c, [["full_name", "Student's full name"], ["class_id", "Choose class", opts(classes, x => x.name)], ["user_id", "Student login (optional)", of("student"), true]], "Add student", v => add("students", v));
+    const free = rows.filter(r => !r.user_id);
+    if (free.length && of("student").length) {
+      c.append(el("h3", "Give an existing student a login"));
+      form(c, [["student", "Choose student", opts(free, x => x.full_name)], ["user_id", "Choose student login", of("student")]], "Link login",
+        v => run(db.from("students").update({ user_id: v.user_id }).match({ id: v.student, school_id: school })));
+    }
     const p = card("Parents and their wards");
     list(p, links, l => `${name(members, l.parent_id, "user_id")} → ${name(rows, l.student_id)}`, l => remove("guardians", { parent_id: l.parent_id, student_id: l.student_id }), "Unlink");
     form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(rows, x => x.full_name)]], "Link parent", v => add("guardians", v));
@@ -223,6 +229,113 @@ async function openMarks(a) {
   });
 }
 
+
+// ----- Student portal -----
+let timer;
+async function myRecord() {
+  const all = await get("students"), me = all.find(x => x.user_id === uid);
+  if (!me) throw new Error("your login is not linked to a student record. Ask your principal");
+  return me;
+}
+const studentTabs = {
+  async Home() {
+    await myRecord();
+    const rows = await get("announcements"), c = card("Announcements");
+    rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    list(c, rows, r => `${r.title}: ${r.body}`);
+  },
+  async Lessons() {
+    const me = await myRecord();
+    const [all, subjects] = await Promise.all([get("materials"), get("subjects")]);
+    const c = card("Lessons"), rows = all.filter(r => r.class_id === me.class_id);
+    if (!rows.length) c.append(el("small", "Nothing here yet."));
+    rows.forEach(r => {
+      const s = line(c, `${r.title} (${name(subjects, r.subject_id)})`);
+      if (r.url && r.url.startsWith("https://")) s.append(" ", el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
+      if (r.notes) s.append(el("br"), el("small", r.notes));
+    });
+  },
+  async Quizzes() {
+    const me = await myRecord();
+    const [all, subjects, { data: tries, error }] = await Promise.all([get("assessments"), get("subjects"), db.from("attempts").select("*")]);
+    if (error) throw error;
+    const c = card("Quizzes"), rows = all.filter(r => r.kind === "quiz" && r.published && r.class_id === me.class_id);
+    if (!rows.length) c.append(el("small", "Nothing here yet."));
+    rows.forEach(r => {
+      const t = tries.find(x => x.assessment_id === r.id && x.student_id === me.id);
+      const label = `${r.title} (${name(subjects, r.subject_id)}, ${r.minutes || 60} minutes)`;
+      if (t && t.submitted_at) return line(c, label + " Submitted");
+      if (!t && r.released) return line(c, label + " Closed");
+      line(c, label, button(t ? "Continue" : "Start", () => {
+        if (t || confirm("Start now? The timer begins immediately and keeps running if you leave.")) { say(); takeQuiz(r); }
+      }));
+    });
+  },
+  async Results() {
+    const me = await myRecord();
+    const [all, subjects, { data: marks, error }] = await Promise.all([get("assessments"), get("subjects"), db.from("marks").select("*").eq("student_id", me.id)]);
+    if (error) throw error;
+    const c = card("My results");
+    const rows = marks.map(k => ({ k, a: all.find(a => a.id === k.assessment_id && a.released) })).filter(r => r.a);
+    list(c, rows, r => `${r.a.title} (${name(subjects, r.a.subject_id)}): ${r.k.score}${r.a.kind === "exam" ? " out of " + r.a.max_score : ""}`);
+  }
+};
+async function takeQuiz(quiz) {
+  refresh = () => takeQuiz(quiz); clearInterval(timer); $("#view").replaceChildren();
+  const started = await db.rpc("start_attempt", { a: quiz.id });
+  if (started.error) return say(started.error.message);
+  const [{ data: qs, error }, left] = await Promise.all([
+    db.from("questions").select("*").eq("assessment_id", quiz.id).order("position"), db.rpc("seconds_left", { a: quiz.id })]);
+  if (error || left.error) return say((error || left.error).message);
+  // Keep a copy on this device in case the connection drops.
+  const key = `ss:${uid}:${quiz.id}`;
+  let local = {}; try { local = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+  const answers = { ...started.data.answers, ...local };
+  const c = card(quiz.title), clock = el("p"), status = el("small"); c.append(clock);
+  const end = Date.now() + left.data * 1000;
+  let dirty = Object.keys(local).length > 0, saving = Promise.resolve(), done = false;
+  const save = () => saving = saving.then(async () => {
+    if (!dirty || done) return true;
+    dirty = false;
+    const { error } = await db.rpc("save_answers", { a: quiz.id, new_answers: answers });
+    if (!error) { status.textContent = dirty ? "Saving…" : "All answers saved."; return true; }
+    dirty = true; status.textContent = "Not saved yet. Check your connection; we will keep trying.";
+    return error.message === "attempt closed";
+  }).catch(() => { dirty = true; status.textContent = "Not saved yet. Check your connection; we will keep trying."; return false; });
+  qs.forEach((q, n) => {
+    const box = el("fieldset"); box.append(el("legend", `${n + 1}. ${q.prompt}`));
+    q.options.forEach(o => {
+      const l = el("label"), r = el("input", null, { type: "radio", name: q.id, value: o, checked: answers[q.id] === o });
+      r.onchange = () => {
+        answers[q.id] = o; dirty = true; status.textContent = "Saving…";
+        try { localStorage.setItem(key, JSON.stringify(answers)); } catch {}
+        save();
+      };
+      l.append(r, " " + o); box.append(l);
+    });
+    c.append(box);
+  });
+  const finish = async () => {
+    send.disabled = true;
+    if (!await save()) { send.disabled = false; return say("Could not submit. Check your connection and try again."); }
+    const { error } = await db.rpc("submit_attempt", { a: quiz.id });
+    if (error && error.message !== "attempt closed") { send.disabled = false; return say("Could not submit: " + error.message); }
+    done = true; clearInterval(timer);
+    try { localStorage.removeItem(key); } catch {}
+    await show("Quizzes"); say("Submitted. Your score shows after your school releases results.");
+  };
+  const send = button("Submit answers", () => { if (confirm("Submit? You cannot change answers afterwards.")) finish(); });
+  c.append(status, el("br"), send);
+  let ticks = 0, over = false;
+  const tick = () => {
+    const secs = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    clock.textContent = `Time left: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+    if (dirty && ++ticks % 5 === 0) save();
+    if (!secs && (!over || ++ticks % 10 === 0)) { over = true; finish(); }
+  };
+  timer = setInterval(tick, 1000); save(); tick();
+}
+
 // ----- Principal: release results to students and parents -----
 tabs.Results = async function () {
   const [all, classes, subjects] = await Promise.all([get("assessments"), get("classes"), get("subjects")]);
@@ -233,7 +346,7 @@ tabs.Results = async function () {
 };
 let current = "Classes", menu = tabs;
 async function show(tab) {
-  current = tab; refresh = () => show(tab); $("#view").replaceChildren();
+  current = tab; refresh = () => show(tab); clearInterval(timer); $("#view").replaceChildren();
   [...$("#tabs").children].forEach(b => b.setAttribute("aria-current", b.textContent === tab));
   try { await menu[tab](); } catch (e) { say("Could not load: " + e.message); }
 }
@@ -247,7 +360,7 @@ async function start() {
   if (!me) return say("Your login is not linked to a school yet.");
   school = me.school_id; uid = session.user.id;
   $("#who").textContent = `${me.full_name}, ${me.schools.name}`;
-  menu = { principal: tabs, teacher: teacherTabs }[me.role];
+  menu = { principal: tabs, teacher: teacherTabs, student: studentTabs }[me.role];
   if (!menu) return say(`Signed in. The ${me.role} portal is coming soon.`);
   current = Object.keys(menu)[0];
   $("#dash").hidden = false;
