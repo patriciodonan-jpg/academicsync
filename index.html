@@ -48,6 +48,11 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 @keyframes rise{from{opacity:0;translate:0 18px}}@keyframes bob{to{transform:translateY(-10px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;translate:0}}
 </style>
+<link rel="stylesheet" href="themes.css">
+<script>
+// Try a colour theme by adding ?theme=nebula, aurora, royal or ember to the address. ?theme=classic goes back.
+try { const t = new URLSearchParams(location.search).get("theme"); if (t) localStorage.setItem("ss-theme", t); const u = t || localStorage.getItem("ss-theme"); if (u) document.documentElement.dataset.theme = u; } catch {}
+</script>
 </head>
 <body>
 <header><div class="wrap">
