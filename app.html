@@ -83,13 +83,17 @@ meter{display:block;width:100%;max-width:260px;height:10px}
 .chip{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;animation:rise .3s}.chip span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.9rem}
 .chip b{font-size:.65rem;background:#ccfbf1;color:#115e59;border-radius:6px;padding:4px 6px}.chip button{padding:4px 9px;background:transparent;color:var(--muted);border:0}
 input.score{width:96px;text-align:right}
+input[name=full_name],input[name=person]{text-transform:uppercase}input[name=full_name]::placeholder,input[name=person]::placeholder{text-transform:none}
+dialog{margin:auto;width:min(360px,92vw);border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg);color:var(--text)}dialog::backdrop{background:#000a}
+.secret{margin-top:10px;padding:10px;border:2px dashed var(--teal);border-radius:10px;overflow-wrap:anywhere}
+.row select{width:auto;max-width:100%}.row.stack{flex-wrap:wrap}.row.stack>span{flex:1 1 100%}#key,#out{padding:6px 10px!important;font-size:.85rem}meter{width:100%}
 </style>
 <link rel="stylesheet" href="themes.css">
 <script src="theme.js"></script>
 </head>
 <body>
 <div class="wrap">
-<header><a class="brand" href="index.html">School<b>Sync</b></a><div><small id="who"></small> <button id="out" hidden>Sign out</button></div></header>
+<header><a class="brand" href="index.html">School<b>Sync</b></a><div><small id="who"></small> <button id="key" hidden>Password</button> <button id="out" hidden>Sign out</button></div></header>
 <p id="msg" role="status"></p>
 <form id="login" hidden>
   <h1>Sign in</h1>
@@ -98,13 +102,20 @@ input.score{width:96px;text-align:right}
   <button>Sign in</button>
   <small>Forgot your password? Ask your school administrator.</small>
 </form>
+<dialog id="pw"><form id="pwform" method="dialog">
+  <h2>Choose your password</h2><small id="pwwhy">At least 8 characters.</small>
+  <input type="password" name="one" minlength="8" required autocomplete="new-password" placeholder="New password" aria-label="New password">
+  <input type="password" name="two" minlength="8" required autocomplete="new-password" placeholder="Type it again" aria-label="Type it again">
+  <button>Save password</button><button type="button" id="pwclose">Not now</button><small id="pwmsg" role="alert"></small>
+</form></dialog>
 <main id="dash" hidden><nav id="tabs"></nav><div id="view"></div></main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script>
 // The publishable key is meant to be public. The database rules decide who can see what.
 // Never put the service_role or secret key in this file.
-const db = supabase.createClient("https://eqyrogiaciyghzupukts.supabase.co", "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4",
+const SITE = "https://eqyrogiaciyghzupukts.supabase.co", KEY = "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4";
+const db = supabase.createClient(SITE, KEY,
   { auth: { storage: window.sessionStorage } });
 const $ = s => document.querySelector(s);
 let toast;
@@ -184,7 +195,7 @@ function form(c, fields, button, submit) {
     e.preventDefault(); b.disabled = true;
     const v = Object.fromEntries(new FormData(f));
     Object.keys(v).forEach(k => { v[k] = typeof v[k] === "string" ? v[k].trim() || null : null; });
-    const picker = f.querySelector("input[type=file]"); if (picker) v.files = [...picker.files];
+    const picker = f.querySelector("input[type=file]"); if (picker) { delete v[picker.name]; v.files = [...picker.files]; }
     if (await submit(v)) { $("#view").classList.add("still"); refresh(); }
     b.disabled = false;
   };
@@ -203,11 +214,19 @@ const tabs = {
   } },
   async People() {
     const rows = await get("members"), c = card("People");
-    list(c, rows, r => `${r.full_name} (${r.role})`); faces(c, rows.map(r => r.full_name));
+    list(c, rows, r => `${r.full_name} (${roleName(r.role)})`); faces(c, rows.map(r => r.full_name));
     const n = card("Add a person");
-    n.append(el("small", "Their login (email and password) must be created first."));
-    form(n, [["name", "Full name"], ["email", "Login email"], ["role", "Choose role", [["teacher","Teacher"],["bursar","Bursar"],["student","Student"],["parent","Parent"]]]], "Add person",
-      v => run(db.rpc("add_member", { s: school, member_email: v.email, new_role: v.role, new_name: v.name })));
+    n.append(el("small", "If they have no login yet, one is created with a temporary password."));
+    form(n, [["person", "Full name"], ["email", "Email"], ["role", "Choose role", [["teacher","Teacher"],["bursar","Accountant / Secretary"],["student","Student"],["parent","Parent"]]]], "Add person", async v => {
+      const made = await logins([{ email: v.email, name: v.person }]);
+      if (!made) return false;
+      if (made[0].error) { say(made[0].error); return false; }
+      if (!await run(db.rpc("add_member", { s: school, member_email: v.email, new_role: v.role, new_name: v.person }))) return false;
+      if (!made[0].password) return true;
+      n.append(el("p", `${v.person.toUpperCase()} can sign in with ${made[0].email} and the temporary password ${made[0].password}. Write it down now. It is not shown again.`, { className: "secret" }));
+      n.querySelector("form").reset(); return false;
+    });
+    classList();
   },
   async Students() {
     const [rows, classes, members, links] = await Promise.all([get("students"), get("classes"), get("members"), get("guardians")]);
@@ -261,6 +280,7 @@ const teacherTabs = {
   },
   async Materials() {
     const [m, all] = await Promise.all([mine(), get("materials")]);
+    await fromPrincipal(m);
     const c = card("Share a file, link or note");
     form(c, [pairField(m), ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 20 MB each", "file", true], ["title", "Title (optional when you add a file)", null, true], ["url", "Video or file link, starting https:// (optional)", null, true], ["notes", "Notes (optional)", null, true]], "Share", v => {
       const files = v.files; delete v.files;
@@ -370,14 +390,32 @@ async function shareMaterial(row, file) {
   if (file) {
     if (file.size > 20 * 1024 * 1024) { say("That file is over 20 MB. Share long videos as a link instead."); return false; }
     say("Uploading…");
-    const path = `${school}/${row.class_id}/${row.subject_id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_").slice(-80)}`;
-    const { error } = await db.storage.from("materials").upload(path, file);
+    const path = `${school}/${row.class_id}/${row.subject_id}/${stored(file.name)}`;
+    const { error } = await upload(path, file);
     if (error) { say("Upload failed: " + error.message); return false; }
     row.file_path = path;
   }
   const ok = await add("materials", row);
   if (!ok && row.file_path) await db.storage.from("materials").remove([row.file_path]);
   return ok;
+}
+const stored = fileName => `${crypto.randomUUID()}-${fileName.replace(/[^\w.-]+/g, "_").slice(-80)}`;
+const mime = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", txt: "text/plain", mp4: "video/mp4", mp3: "audio/mpeg",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+// Same upload as the library's, but it reports how far it has got.
+async function upload(path, file) {
+  const { data: { session } } = await db.auth.getSession();
+  return new Promise(done => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `${SITE}/storage/v1/object/materials/${path}`);
+    x.setRequestHeader("Authorization", "Bearer " + session.access_token); x.setRequestHeader("apikey", KEY);
+    x.setRequestHeader("Content-Type", mime[file.name.split(".").pop().toLowerCase()] || file.type);
+    x.upload.onprogress = e => { if (e.lengthComputable) say(`Uploading ${file.name}: ${Math.round(100 * e.loaded / e.total)}%…`); };
+    x.onload = () => { let why = "error " + x.status; try { why = JSON.parse(x.responseText).message || why; } catch {} done(x.status < 300 ? {} : { error: { message: why } }); };
+    x.onerror = () => done({ error: { message: "the connection dropped. Please try again." } });
+    x.send(file);
+  });
 }
 // One entry per file; the link and note go with the first.
 async function shareAll(row, files) {
@@ -568,15 +606,18 @@ const feeTabs = {
       const who = students.filter(x => x.class_id === v.class);
       return confirm(`Charge ${who.length} student(s) ${money(v.amount)}?`) && charge(who, v);
     });
-    const owing = balances.filter(b => Number(b.balance) > 0);
-    const label = b => `${name(students, b.student_id)}: ${b.item}, owing ${money(b.balance)}`;
-    const pay = card("Record a payment");
-    form(pay, [["invoice", "Choose what is being paid", opts(owing, label)], ["amount", "Amount received in GH₵"], ["method", "Paid by", [["cash","Cash"],["momo","Mobile Money"],["bank","Bank"],["card","Card"]]], ["reference", "Transaction ID or receipt number (optional)", null, true]], "Record payment",
-      v => run(db.rpc("record_payment", { inv: v.invoice, amt: Number(v.amount), how: v.method, ref: v.reference || "R-" + crypto.randomUUID().slice(0, 8).toUpperCase() })));
-    list(card("Owing"), owing, label, b => Number(b.balance) === Number(b.amount) ? run(db.from("invoices").delete().eq("id", b.id)) : (say("Part of this is already paid, so it cannot be removed."), false));
-    receipts(card("Receipts"), paid, balances, students);
+    recording(students, balances, paid);
   }
 };
+function recording(students, balances, paid) {
+  const owing = balances.filter(b => Number(b.balance) > 0);
+  const label = b => `${name(students, b.student_id)}: ${b.item}, owing ${money(b.balance)}`;
+  const pay = card("Record a payment");
+  form(pay, [["invoice", "Choose what is being paid", opts(owing, label)], ["amount", "Amount received in GH₵"], ["method", "Paid by", [["cash","Cash"],["momo","Mobile Money"],["bank","Bank"],["card","Card"]]], ["reference", "Transaction ID or receipt number (optional)", null, true]], "Record payment",
+    v => run(db.rpc("record_payment", { inv: v.invoice, amt: Number(v.amount), how: v.method, ref: v.reference || "R-" + crypto.randomUUID().slice(0, 8).toUpperCase() })));
+  list(card("Owing"), owing, label, b => Number(b.balance) === Number(b.amount) ? run(db.from("invoices").delete().eq("id", b.id)) : (say("Part of this is already paid, so it cannot be removed."), false));
+  receipts(card("Receipts"), paid, balances, students);
+}
 
 // ----- Principal: release results to students and parents -----
 tabs.Results = async function () {
@@ -625,7 +666,217 @@ async function review(a, where) {
     if (confirm(`${missing ? missing + " student(s) have no score. " : ""}Release now? This cannot be undone.`) && await run(db.rpc("release_results", { a: a.id }))) { a.released = true; refresh(); }
   }));
 }
-tabs.Fees = feeTabs.Fees;
+const roleName = r => r === "bursar" ? "accountant / secretary" : r;
+function download(fileName, rows) {
+  // A leading =, +, - or @ would run as a formula in a spreadsheet, so it is defused.
+  const cell = x => `"${String(x ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const a = el("a", null, { href: URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: fileName });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function logins(people) {
+  const { data, error } = await db.functions.invoke("accounts", { body: { school, people } });
+  if (!error) return data.results;
+  let why = error.message; try { why = (await error.context.json()).error || why; } catch {}
+  say("Could not create logins: " + why); return null;
+}
+
+// ----- Principal: class list upload -----
+const columns = ["Student name", "Class", "Student email", "Parent name", "Parent email"];
+function csvRows(text) {
+  const rows = [], first = text.split("\n", 1)[0], sep = first.split(";").length > first.split(",").length ? ";" : first.includes("\t") ? "\t" : ",";
+  let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) { if (ch !== '"') cell += ch; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+    else if (ch === '"') quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (ch !== "\r") cell += ch;
+  }
+  if (cell || row.length) rows.push([...row, cell]);
+  return rows;
+}
+// An .xlsx file is a zip of XML files. The first sheet is all that is needed.
+async function xlsxRows(buf) {
+  const v = new DataView(buf), bytes = new Uint8Array(buf), files = {};
+  let end = buf.byteLength - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("not a readable Excel file");
+  let at = v.getUint32(end + 16, true);
+  for (let i = v.getUint16(end + 10, true); i > 0; i--) {
+    const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), n = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true);
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    files[new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + n))] = { method, data: bytes.subarray(start, start + size) };
+    at += 46 + n + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+  }
+  const read = async path => {
+    const f = files[path]; if (!f) return null;
+    const stream = new Blob([f.data]).stream();
+    return new DOMParser().parseFromString(await new Response(f.method ? stream.pipeThrough(new DecompressionStream("deflate-raw")) : stream).text(), "application/xml");
+  };
+  const all = (node, tag) => [...node.getElementsByTagName(tag)], text = node => all(node, "t").map(t => t.textContent).join("");
+  const shared = await read("xl/sharedStrings.xml"), strings = shared ? all(shared, "si").map(text) : [];
+  const sheet = await read("xl/worksheets/sheet1.xml");
+  if (!sheet) throw new Error("no first sheet found");
+  return all(sheet, "row").map(r => {
+    const out = [];
+    for (const c of all(r, "c")) {
+      const col = [...c.getAttribute("r").replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const type = c.getAttribute("t"), value = all(c, "v")[0]?.textContent || "";
+      out[col] = type === "s" ? strings[+value] : type === "inlineStr" ? text(c) : value;
+    }
+    return Array.from(out, x => x || "");
+  });
+}
+function families(rows) {
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase()), at = columns.map(c => head.indexOf(c.toLowerCase()));
+  if (at[0] < 0 || at[1] < 0) throw new Error(`the first row must have these headings: ${columns.join(", ")}`);
+  return rows.map(r => at.map(i => (i < 0 ? "" : String(r[i] ?? "").trim()))).filter(r => r.some(Boolean))
+    .map(([student, cls, semail, parent, pemail]) => ({ student: student.toUpperCase(), cls, semail: semail.toLowerCase(), parent: parent.toUpperCase(), pemail: pemail.toLowerCase() }));
+}
+function classList() {
+  const c = card("Add students and parents from a list");
+  c.append(el("small", "Upload an Excel (.xlsx) or CSV file. One student per row. Teachers can fill in the template and send it to you."), el("br"),
+    button("Download the template", () => download("class list.csv", [columns, ["AMA MENSAH", "JHS 1", "", "KOJO MENSAH", "parent@example.com"]])));
+  const pickFile = el("input", null, { type: "file", accept: ".xlsx,.csv" }), out = el("div");
+  pickFile.setAttribute("aria-label", "Class list file"); c.append(pickFile, out);
+  pickFile.onchange = async () => {
+    out.replaceChildren();
+    const file = pickFile.files[0]; if (!file) return;
+    let list_;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("the file is over 2 MB");
+      list_ = families(/\.xlsx$/i.test(file.name) ? await xlsxRows(await file.arrayBuffer()) : csvRows((await file.text()).replace(/^\ufeff/, "")));
+    } catch (e) { return say("Could not read the list: " + e.message); }
+    if (!list_.length) return say("The list has no students.");
+    if (list_.length > 500) return say("Upload at most 500 students at a time.");
+    const known = (await get("classes")).map(x => x.name.trim().toUpperCase()), unknown = [...new Set(list_.map(x => x.cls).filter(x => !known.includes(x.toUpperCase())))];
+    out.append(el("p", `${list_.length} student(s) found. Check before adding:`));
+    list_.slice(0, 8).forEach(x => line(out, `${x.student}, ${x.cls}${x.parent || x.pemail ? ", parent: " + (x.parent || x.pemail) : ""}`));
+    if (list_.length > 8) out.append(el("small", `…and ${list_.length - 8} more.`), el("br"));
+    if (unknown.length) out.append(el("p", `These classes do not exist yet, so their rows will be skipped: ${unknown.map(x => x || "(empty)").join(", ")}. Add them under Classes first.`));
+    const noParent = list_.filter(x => !x.pemail).length;
+    if (noParent) out.append(el("p", `${noParent} row(s) have no parent email. The student is added without a parent.`));
+    const go_ = button(`Add ${list_.length} student(s)`, async () => {
+      go_.disabled = pickFile.disabled = true;
+      // Only rows with a real class get logins.
+      const good = list_.filter(x => known.includes(x.cls.toUpperCase())), people = new Map();
+      good.forEach(x => { if (x.semail) people.set(x.semail, x.student); if (x.pemail) people.set(x.pemail, x.parent); });
+      const emails = [...people.keys()], made = [];
+      for (let i = 0; i < emails.length; i += 40) {
+        say(`Creating logins: ${i} of ${emails.length}…`);
+        const part = await logins(emails.slice(i, i + 40).map(email => ({ email, name: people.get(email) })));
+        if (!part) break;
+        made.push(...part);
+      }
+      const failed = list_.filter(x => !good.includes(x)).map(x => `${x.student}: there is no class called "${x.cls}"`);
+      let added = 0;
+      for (const [n, x] of good.entries()) {
+        say(`Adding students: ${n + 1} of ${good.length}…`);
+        const { error } = await db.rpc("import_row", { s: school, class_name: x.cls, student_name: x.student, student_email: x.semail, parent_name: x.parent, parent_email: x.pemail });
+        if (error) failed.push(`${x.student}: ${error.message}`); else added++;
+      }
+      say();
+      const fresh = made.filter(m => m.password);
+      out.replaceChildren(el("p", `Done. ${added} student(s) added or updated, ${failed.length} not added, ${fresh.length} new login(s).`));
+      failed.forEach(t => line(out, t));
+      if (fresh.length) {
+        const save = () => download("new logins.csv", [["Name", "Email", "Temporary password"], ...fresh.map(m => [people.get(m.email), m.email, m.password])]);
+        out.append(el("p", "Download the logins now and keep the file safe. The passwords are not shown again. Each person chooses their own after signing in.", { className: "secret" }), button("Download the logins", save));
+      }
+    });
+    out.append(go_);
+  };
+}
+
+// ----- Principal: files for teachers, and teachers receiving them -----
+async function officeFiles() {
+  const { data, error } = await db.from("shared_files").select("*").eq("school_id", school).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+tabs.Files = async function () {
+  const [members, rows] = await Promise.all([get("members"), officeFiles()]);
+  const teachers = members.filter(m => m.role === "teacher"), c = card("Send a file to teachers");
+  form(c, [["to", "To: every teacher", opts(teachers, m => m.full_name, "user_id"), true], ["use", "What is it for?", [["own", "For the teachers themselves"], ["students", "For teachers to give to students"]]],
+    ["title", "Title (optional)", null, true], ["notes", "Note to the teachers (optional)", null, true], ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 20 MB each", "file"]], "Send", async v => {
+    if (!v.files.length) { say("Add a file."); return false; }
+    for (const [n, file] of v.files.entries()) {
+      const path = `${school}/office/${stored(file.name)}`, bare = file.name.replace(/\.[^.]+$/, "");
+      const { error } = await upload(path, file);
+      if (error) { say("Upload failed: " + error.message); if (n) refresh(); return false; }
+      if (!await add("shared_files", { teacher_id: v.to, for_students: v.use === "students", title: v.title ? (v.files.length > 1 ? `${v.title}: ${bare}` : v.title) : bare, notes: v.notes, file_path: path })) {
+        await db.storage.from("materials").remove([path]); return false;
+      }
+    }
+    return true;
+  });
+  const sent = card("Files sent");
+  if (!rows.length) sent.append(el("small", "Nothing here yet."));
+  rows.forEach(r => line(sent, `${r.title}, to ${r.teacher_id ? name(members, r.teacher_id, "user_id") : "every teacher"}${r.for_students ? ", for students" : ""}`,
+    fileButton(r.file_path), button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await removeFile("shared_files", r)) refresh(); })));
+};
+async function removeFile(table, r) {
+  const { error } = await db.storage.from("materials").remove([r.file_path]);
+  if (error) { say(error.message); return false; }
+  return remove(table, { id: r.id });
+}
+async function fromPrincipal(m) {
+  const rows = await officeFiles();
+  if (!rows.length) return;
+  const c = card("From the principal");
+  rows.forEach(r => {
+    const s = line(c, r.title, fileButton(r.file_path));
+    s.parentElement.classList.add("stack");
+    if (r.notes) s.append(el("br"), el("small", r.notes));
+    if (!r.for_students || !m.pairs.size) return;
+    const to = el("select"); to.setAttribute("aria-label", "Class and subject for " + r.title);
+    [...m.pairs].forEach(([v, t]) => to.append(el("option", t, { value: v })));
+    s.append(el("br"), el("small", "For your students: "), to, " ", button("Share with my class", async () => {
+      const [class_id, subject_id] = to.value.split("|"), path = `${school}/${class_id}/${subject_id}/${stored(r.file_path.split("/").pop().slice(37))}`;
+      say("Sharing…");
+      const { error } = await db.storage.from("materials").copy(r.file_path, path);
+      if (error) return say("Could not share: " + error.message);
+      if (await add("materials", { class_id, subject_id, title: r.title, file_path: path })) refresh();
+      else await db.storage.from("materials").remove([path]);
+    }));
+  });
+}
+
+// ----- Principal: set the fees and follow the payments -----
+tabs.Fees = async function () {
+  const [students, classes, members, { balances, paid }] = await Promise.all([get("students"), get("classes"), get("members"), fees()]);
+  const set = card("Set a fee");
+  form(set, [["item", "What is it for? e.g. Tuition, Canteen, PTA"], ["amount", "Amount per student in GH₵"], ["who", "Who pays?", [["all", "Every student in the school"], ...opts(classes, x => x.name)]], ["due_on", "Due date (optional)", null, true]], "Set fee", v => {
+    const who = v.who === "all" ? students : students.filter(x => x.class_id === v.who);
+    if (!who.length) { say("There are no students to charge."); return false; }
+    return confirm(`Charge ${who.length} student(s) ${money(v.amount)} each?`) && run(db.from("invoices").insert(who.map(x => ({ school_id: school, student_id: x.id, item: v.item, amount: v.amount, due_on: v.due_on }))));
+  });
+  const sum = (rows, f) => rows.reduce((t, b) => t + Number(f(b)), 0), billed = rows => sum(rows, b => b.amount), got = rows => sum(rows, b => b.amount - b.balance);
+  const p = card("Payment progress");
+  if (!balances.length) p.append(el("small", "No fees set yet."));
+  else p.append(ring(Math.round(100 * got(balances) / billed(balances)), "Collected"), el("p", `${money(got(balances))} of ${money(billed(balances))} collected, ${money(billed(balances) - got(balances))} still owing.`));
+  const track = (c, title, rows, ...buttons) => {
+    const s = line(c, `${title}: ${money(got(rows))} of ${money(billed(rows))}`, badge(`${rows.filter(b => Number(b.balance) <= 0).length} of ${rows.length} paid in full`, got(rows) === billed(rows) ? "good" : "wait"), ...buttons);
+    s.parentElement.classList.add("stack");
+    const m = el("meter", null, { min: 0, max: billed(rows), value: got(rows) }); m.setAttribute("aria-label", title + " collected"); s.append(el("br"), m);
+  };
+  if (balances.length) {
+    const byFee = card("By fee");
+    [...new Set(balances.map(b => b.item))].forEach(item => {
+      const rows = balances.filter(b => b.item === item);
+      track(byFee, item, rows, ...(got(rows) ? [] : [button("Remove", async () => { if (confirm(`Remove the ${item} fee for ${rows.length} student(s)?`) && await run(db.from("invoices").delete().in("id", rows.map(b => b.id)))) refresh(); })]));
+    });
+    const byClass = card("By class");
+    classes.forEach(k => {
+      const ids = new Set(students.filter(x => x.class_id === k.id).map(x => x.id)), rows = balances.filter(b => ids.has(b.student_id));
+      if (rows.length) track(byClass, k.name, rows);
+    });
+  }
+  if (members.some(m => m.role === "bursar" && m.active)) return;
+  card("Recording payments").append(el("p", "Your school has no accountant or secretary account, so you can record payments here. Add one under People and this moves to them."));
+  recording(students, balances, paid);
+};
 let current = "Classes", menu = tabs;
 // ----- Look and feel -----
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -664,8 +915,8 @@ const here = rows => rows.length ? Math.round(100 * rows.filter(r => r.status !=
 const today = () => new Date().toISOString().slice(0, 10);
 const nice = day => new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 function lastDays(rows, count = 5) { return [...new Set(rows.map(r => r.day))].sort().slice(-count).map(d => [nice(d).split(",")[0], here(rows.filter(r => r.day === d))]); }
-const blurbs = { Classes: "Set up classes and subjects", People: "Staff, students and parents with logins", Students: "Enrolment and parent links", Teachers: "Who teaches what", Announcements: "Messages to the whole school",
-  Results: "Scores by class and subject", Fees: "Charges, payments and receipts", Attendance: "Daily register", "My classes": "Your classes and students", Materials: "Share files, videos and notes",
+const blurbs = { Files: "Hand files to your teachers", Classes: "Set up classes and subjects", People: "Staff, students and parents with logins", Students: "Enrolment and parent links", Teachers: "Who teaches what", Announcements: "Messages to the whole school",
+  Results: "Scores by class and subject", Fees: "Fees, payments and progress", Attendance: "Daily register", "My classes": "Your classes and students", Materials: "Share files, videos and notes",
   Quizzes: "Online quizzes", "Quizzes & exams": "Create quizzes, tests and exams", "Enter marks": "Type in scores for tests and exams", Lessons: "Your files, videos and notes" };
 function banner(tab) {
   const h = el("div", null, { className: "page" }), t = el("div");
@@ -734,7 +985,7 @@ parentTabs.Attendance = async () => {
 };
 
 // ----- Dashboards -----
-const icons = { Attendance: "M5 5h14v15H5zM8 3v4M16 3v4M5 10h14M9 15l2 2 4-4", Home: "M3 11l9-8 9 8M5 10v10h14V10", Classes: "M3 5h18v12H3zM8 21h8", "My classes": "M3 5h18v12H3zM8 21h8", People: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6",
+const icons = { Files: "M3 6h6l2 3h10v10H3z", Attendance: "M5 5h14v15H5zM8 3v4M16 3v4M5 10h14M9 15l2 2 4-4", Home: "M3 11l9-8 9 8M5 10v10h14V10", Classes: "M3 5h18v12H3zM8 21h8", "My classes": "M3 5h18v12H3zM8 21h8", People: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6",
   Students: "M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5", Teachers: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", Announcements: "M3 10v4h4l9 5V5l-9 5zM19 9v6",
   Results: "M4 20V10M10 20V4M16 20v-7M22 20H2", Fees: "M3 6h18v12H3zM3 10h18M7 15h4", Materials: "M4 4h10l6 6v10H4zM14 4v6h6", Lessons: "M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1zM12 6v14",
   Quizzes: "M4 4h16v16H4zM8 12l3 3 5-6", "Quizzes & exams": "M4 4h16v16H4zM8 12l3 3 5-6", Upload: "M12 16V4M7 9l5-5 5 5M4 15v5h16v-5", "Enter marks": "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" };
@@ -780,6 +1031,7 @@ const teacherHome = async () => {
   const [m, students, all] = await Promise.all([mine(), get("students"), get("materials")]);
   const ids = new Set([...m.pairs.keys()].map(p => p.split("|")[0]));
   welcome([["My subjects", m.pairs.size], ["My students", students.filter(x => ids.has(x.class_id)).length], ["Materials shared", all.filter(m.label).length]]);
+  await fromPrincipal(m);
   await news();
 };
 const studentHome = async () => {
@@ -821,12 +1073,14 @@ async function start() {
   if (!me) return say("Your login is not linked to a school yet.");
   school = me.school_id; uid = session.user.id;
   $("#who").textContent = `${me.full_name}, ${me.schools.name}`;
+  $("#key").hidden = false;
+  if (session.user.user_metadata?.must_change) { $("#pwwhy").textContent = "You signed in with a temporary password. Choose your own, at least 8 characters."; $("#pw").showModal(); }
   menu = menuFor(me.role);
-  if (!menu) return say(`Signed in. The ${me.role} portal is coming soon.`);
+  if (!menu) return say(`Signed in. The ${roleName(me.role)} portal is coming soon.`);
   current = Object.keys(menu)[0];
   $("#dash").hidden = false;
   $("#tabs").replaceChildren(...Object.keys(menu).map(t => { const b = button(t, () => go(t)); b.prepend(icon(t)); return b; }));
-  document.body.classList.add("in"); $("#who").textContent += ` (${me.role})`;
+  document.body.classList.add("in"); $("#who").textContent += ` (${roleName(me.role)})`;
   show(current);
 }
 $("#login").onsubmit = async e => {
@@ -835,6 +1089,16 @@ $("#login").onsubmit = async e => {
   const { error } = await db.auth.signInWithPassword({ email: v.get("email"), password: v.get("password") });
   if (error) return say(error.message);
   e.target.reset(); say(); start();
+};
+$("#key").onclick = () => { $("#pwform").reset(); $("#pwmsg").textContent = ""; $("#pw").showModal(); };
+$("#pwclose").onclick = () => $("#pw").close();
+$("#pwform").onsubmit = async e => {
+  e.preventDefault();
+  const v = new FormData(e.target);
+  if (v.get("one") !== v.get("two")) return $("#pwmsg").textContent = "The two passwords are not the same.";
+  const { error } = await db.auth.updateUser({ password: v.get("one"), data: { must_change: false } });
+  if (error) return $("#pwmsg").textContent = error.message;
+  $("#pw").close(); say("Password changed.");
 };
 $("#out").onclick = async () => { await db.auth.signOut(); location.reload(); };
 start().catch(e => say(e.message));
