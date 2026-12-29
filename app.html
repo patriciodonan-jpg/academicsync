@@ -76,7 +76,7 @@ function form(c, fields, button, submit) {
       i = el("select"); i.append(el("option", ph, { value: "" }));
       options.forEach(([v, t]) => i.append(el("option", t, { value: v })));
     } else i = el(name === "body" ? "textarea" : "input", null, { placeholder: ph });
-    i.name = name; i.required = !optional; if (name === "url") i.type = "url"; if (["minutes","max_score","points","score"].includes(name)) { i.type = "number"; i.min = name === "score" ? "0" : "1"; i.step = name === "minutes" ? "1" : "any"; } i.setAttribute("aria-label", ph); f.append(i);
+    i.name = name; i.required = !optional; if (name === "url") i.type = "url"; if (["minutes","max_score","points","score","amount"].includes(name)) { i.type = "number"; i.min = name === "score" ? "0" : name === "amount" ? "0.01" : "1"; i.step = name === "minutes" ? "1" : "any"; } i.setAttribute("aria-label", ph); f.append(i);
   });
   const b = el("button", button); f.append(b);
   f.onsubmit = async e => {
@@ -174,15 +174,19 @@ const teacherTabs = {
   },
   async Quizzes() {
     const [m, all] = await Promise.all([mine(), get("assessments")]);
-    const c = card("New quiz");
-    form(c, [pairField(m), ["title", "Quiz title"], ["minutes", "Time limit in minutes"]], "Create quiz", v => add("assessments", { ...split(v), kind: "quiz" }));
+    const c = card("New online quiz"); c.append(el("small", "1. Name it. 2. Add questions. 3. Publish."));
+    form(c, [pairField(m), ["title", "Quiz title"], ["minutes", "Time limit in minutes"]], "Create quiz", async v => {
+      const { data, error } = await db.from("assessments").insert({ ...split(v), kind: "quiz", school_id: school }).select().single();
+      if (error) { say(error.message); return false; }
+      say("Quiz created. Now add your questions."); openQuiz(data.id); return false;
+    });
     const l = card("My quizzes"), rows = all.filter(r => r.kind === "quiz" && m.label(r));
     if (!rows.length) l.append(el("small", "Nothing here yet."));
-    rows.forEach(r => line(l, `${r.title} (${m.label(r)}) ${r.published ? "Published" : "Draft"}`, button("Open", () => { say(); openQuiz(r.id); })));
+    rows.forEach(r => line(l, `${r.title} (${m.label(r)}): ${r.published ? "Published" : "Not published yet"}`, button(r.published ? "View" : "Add questions / Publish", () => { say(); openQuiz(r.id); })));
   },
-  async Marks() {
+  async "Enter marks"() {
     const [m, all] = await Promise.all([mine(), get("assessments")]);
-    const c = card("New exam or test");
+    const c = card("New paper exam or test"); c.append(el("small", "For work done on paper. You type in the scores."));
     form(c, [pairField(m), ["title", "Title, e.g. Mid-term test"], ["max_score", "Marked out of"]], "Create", v => add("assessments", { ...split(v), kind: "exam" }));
     const l = card("Marks"), rows = all.filter(r => r.kind !== "assignment" && m.label(r));
     if (!rows.length) l.append(el("small", "Nothing here yet."));
@@ -201,11 +205,14 @@ async function openQuiz(id) {
     const s = line(c, `${n + 1}. ${q.prompt} (${q.points} mark${q.points == 1 ? "" : "s"})`, ...(quiz.published ? [] : [button("Remove", async () => { if (confirm("Remove this question?") && await run(db.from("questions").delete().eq("id", q.id))) refresh(); })]));
     s.append(el("br"), el("small", `${q.options.join(" / ")}. Answer: ${key ? key.correct : "?"}`));
   });
-  if (!qs.length) c.append(el("p", "No questions yet."));
+  if (!qs.length) c.append(el("p", "No questions yet. Add one below, then publish."));
   const set = on => run(db.from("assessments").update({ published: on }).eq("id", id));
   if (quiz.released) return;
   if (quiz.published) return c.append(button("Unpublish to edit", async () => { if (await set(false)) refresh(); }));
-  if (qs.length) c.append(button("Publish quiz", async () => { if (confirm("Publish? Students in this class will be able to take it.") && await set(true)) refresh(); }));
+  c.append(button("Publish quiz", async () => {
+    if (!qs.length) return say("Add at least one question first.");
+    if (confirm("Publish? Students in this class will be able to take it.") && await set(true)) refresh();
+  }));
   const f = card("Add a question");
   form(f, [["prompt", "Question"], ["a", "Choice A"], ["b", "Choice B"], ["c", "Choice C (optional)", null, true], ["d", "Choice D (optional)", null, true],
     ["correct", "Which is correct?", [["a","A"],["b","B"],["c","C"],["d","D"]]], ["points", "Marks for this question"]], "Add question", v => {
@@ -219,7 +226,7 @@ async function openMarks(a) {
   refresh = () => openMarks(a); $("#view").replaceChildren();
   const [students, { data: marks, error }] = await Promise.all([get("students"), db.from("marks").select("*").eq("assessment_id", a.id)]);
   if (error) return say(error.message);
-  const c = card(a.title); c.append(button("Back", () => show("Marks")));
+  const c = card(a.title); c.append(button("Back", () => show("Enter marks")));
   const editable = a.kind === "exam" && !a.released;
   if (editable) c.append(el("p", `Marked out of ${a.max_score}.`));
   students.filter(x => x.class_id === a.class_id).forEach(x => {
@@ -336,14 +343,83 @@ async function takeQuiz(quiz) {
   timer = setInterval(tick, 1000); save(); tick();
 }
 
+
+// ----- Parent portal -----
+const money = n => "GH₵" + Number(n).toFixed(2);
+async function fees() {
+  const [balances, { data: paid, error }] = await Promise.all([get("balances"), db.from("payments").select("*").eq("school_id", school)]);
+  if (error) throw error;
+  return { balances, paid };
+}
+function receipts(c, paid, balances, students) {
+  const rows = [...paid].sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+  list(c, rows, p => {
+    const i = balances.find(x => x.id === p.invoice_id);
+    return `${p.paid_at.slice(0, 10)}: ${money(p.amount)} for ${i ? i.item : "?"}${i ? ", " + name(students, i.student_id) : ""} (${p.method}, ref ${p.reference})`;
+  });
+}
+const parentTabs = {
+  async Home() {
+    const rows = await get("announcements"), c = card("Announcements");
+    rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    list(c, rows, r => `${r.title}: ${r.body}`);
+  },
+  async Results() {
+    const [students, all, subjects, { data: marks, error }] = await Promise.all([get("students"), get("assessments"), get("subjects"), db.from("marks").select("*")]);
+    if (error) throw error;
+    if (!students.length) return card("Results").append(el("small", "No ward is linked to you yet. Ask the school."));
+    for (const x of students) {
+      const rows = marks.filter(k => k.student_id === x.id).map(k => ({ k, a: all.find(a => a.id === k.assessment_id && a.released) })).filter(r => r.a);
+      list(card(x.full_name), rows, r => `${r.a.title} (${name(subjects, r.a.subject_id)}): ${r.k.score}${r.a.kind === "exam" ? " out of " + r.a.max_score : ""}`);
+    }
+  },
+  async Fees() {
+    const [students, { balances, paid }] = await Promise.all([get("students"), fees()]);
+    if (!students.length) return card("Fees").append(el("small", "No ward is linked to you yet. Ask the school."));
+    for (const x of students) {
+      const mineOwed = balances.filter(b => b.student_id === x.id), c = card(x.full_name);
+      c.append(el("p", "Total owing: " + money(mineOwed.reduce((t, b) => t + Number(b.balance), 0))));
+      list(c, mineOwed, b => `${b.item}: ${money(b.amount)}, owing ${money(b.balance)}${b.due_on ? ", due " + b.due_on : ""}`);
+    }
+    const r = card("Receipts"); r.append(el("small", "Pay at the school office for now. Online payment is coming soon."));
+    receipts(r, paid, balances, students);
+  }
+};
+// ----- Fees: bursar and principal -----
+const feeTabs = {
+  async Fees() {
+    const [students, classes, { balances, paid }] = await Promise.all([get("students"), get("classes"), fees()]);
+    const item = [["item", "What is it for? e.g. Tuition, Canteen, PTA"], ["amount", "Amount in GH₵"], ["due_on", "Due date (optional)", null, true]];
+    const charge = (list_, v) => {
+      if (!list_.length) { say("There are no students to charge."); return false; }
+      return run(db.from("invoices").insert(list_.map(x => ({ school_id: school, student_id: x.id, item: v.item, amount: v.amount, due_on: v.due_on }))));
+    };
+    const one = card("Charge one student");
+    form(one, [["student", "Choose student", opts(students, x => `${x.full_name}, ${name(classes, x.class_id)}`)], ...item], "Add charge", v => charge(students.filter(x => x.id === v.student), v));
+    const all = card("Charge a whole class");
+    form(all, [["class", "Choose class", opts(classes, x => x.name)], ...item], "Charge class", v => {
+      const who = students.filter(x => x.class_id === v.class);
+      return confirm(`Charge ${who.length} student(s) ${money(v.amount)}?`) && charge(who, v);
+    });
+    const owing = balances.filter(b => Number(b.balance) > 0);
+    const label = b => `${name(students, b.student_id)}: ${b.item}, owing ${money(b.balance)}`;
+    const pay = card("Record a payment");
+    form(pay, [["invoice", "Choose what is being paid", opts(owing, label)], ["amount", "Amount received in GH₵"], ["method", "Paid by", [["cash","Cash"],["momo","Mobile Money"],["bank","Bank"],["card","Card"]]], ["reference", "Transaction ID or receipt number (optional)", null, true]], "Record payment",
+      v => run(db.rpc("record_payment", { inv: v.invoice, amt: Number(v.amount), how: v.method, ref: v.reference || "R-" + crypto.randomUUID().slice(0, 8).toUpperCase() })));
+    list(card("Owing"), owing, label, b => Number(b.balance) === Number(b.amount) ? run(db.from("invoices").delete().eq("id", b.id)) : (say("Part of this is already paid, so it cannot be removed."), false));
+    receipts(card("Receipts"), paid, balances, students);
+  }
+};
+
 // ----- Principal: release results to students and parents -----
 tabs.Results = async function () {
   const [all, classes, subjects] = await Promise.all([get("assessments"), get("classes"), get("subjects")]);
   const c = card("Release results");
   c.append(el("small", "Once released, students and parents can see the marks and teachers can no longer change them."));
-  list(c, all.filter(r => !r.released), r => `${r.title} (${name(classes, r.class_id)}, ${name(subjects, r.subject_id)})`,
+  list(c, all.filter(r => !r.released && (r.kind !== "quiz" || r.published)), r => `${r.title} (${name(classes, r.class_id)}, ${name(subjects, r.subject_id)})`,
     r => run(db.rpc("release_results", { a: r.id })), "Release");
 };
+tabs.Fees = feeTabs.Fees;
 let current = "Classes", menu = tabs;
 async function show(tab) {
   current = tab; refresh = () => show(tab); clearInterval(timer); $("#view").replaceChildren();
@@ -360,7 +436,7 @@ async function start() {
   if (!me) return say("Your login is not linked to a school yet.");
   school = me.school_id; uid = session.user.id;
   $("#who").textContent = `${me.full_name}, ${me.schools.name}`;
-  menu = { principal: tabs, teacher: teacherTabs, student: studentTabs }[me.role];
+  menu = { principal: tabs, teacher: teacherTabs, student: studentTabs, parent: parentTabs, bursar: feeTabs }[me.role];
   if (!menu) return say(`Signed in. The ${me.role} portal is coming soon.`);
   current = Object.keys(menu)[0];
   $("#dash").hidden = false;
