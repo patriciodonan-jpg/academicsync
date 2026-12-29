@@ -44,7 +44,7 @@ body{background:radial-gradient(900px 420px at 100% -5%,#d9f6f1,transparent 60%)
 #msg:not(:empty){pointer-events:none;position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:9;background:#0b2a4a;color:#fff;padding:10px 18px;border-radius:30px;box-shadow:0 8px 24px #0b2a4a40;max-width:90%;width:max-content;animation:rise .3s}
 html{scroll-padding-bottom:96px;scroll-padding-top:12px}
 #view{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;align-content:start}
-#view>*{margin:0;min-width:0}#view>.hello,#view>.stats,#view>.tiles,#view>.page{grid-column:1/-1}
+#view{grid-auto-rows:1px;row-gap:0}#view>*{margin:0 0 16px;min-width:0}#view>.hello,#view>.stats,#view>.tiles,#view>.page{grid-column:1/-1}
 #view>*{animation:rise .45s both}#view>:nth-child(2){animation-delay:.06s}#view>:nth-child(3){animation-delay:.12s}#view>:nth-child(4){animation-delay:.18s}#view>:nth-child(n+5){animation-delay:.24s}#view.still>*{animation:none}
 @keyframes rise{from{opacity:0;translate:0 14px}}
 .hello,.page{position:relative;overflow:hidden;color:#fff;border-radius:20px;background:linear-gradient(120deg,#0b2a4a,#0f766e 70%,#14b8a6);padding:22px}
@@ -163,6 +163,7 @@ function dropZone(field, hint) {
     const bad = [];
     for (const x of list) {
       if (!fileTypes.includes(x.name.split(".").pop().toLowerCase())) bad.push(x.name + " is not a supported type");
+      else if (!x.size) bad.push(x.name + " is empty (0 bytes). Open it on your computer to check it, then add it again");
       else if (x.size > 20 * 1024 * 1024) bad.push(x.name + " is over 20 MB");
       else if (!files.some(y => y.name === x.name && y.size === x.size)) files.push(x);
     }
@@ -206,6 +207,7 @@ const remove = (table, match) => run(db.from(table).delete().match({ ...match, s
 const opts = (rows, label, key = "id") => rows.map(r => [r[key], label(r)]);
 const name = (rows, id, key = "id") => { const r = rows.find(x => x[key] === id); return r ? (r.name || r.full_name) : "?"; };
 
+const relations = ["Mother", "Father", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
 const tabs = {
   async Classes() { for (const [t, title, one] of [["classes", "Classes", "Class"], ["subjects", "Subjects", "Subject"]]) {
     const rows = await get(t), c = card(title);
@@ -242,7 +244,13 @@ const tabs = {
     }
     const p = card("Parents and their wards");
     list(p, links, l => `${name(members, l.parent_id, "user_id")} → ${name(rows, l.student_id)}`, l => remove("guardians", { parent_id: l.parent_id, student_id: l.student_id }), "Unlink");
-    form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(rows, x => x.full_name)]], "Link parent", v => add("guardians", v));
+    p.querySelectorAll(":scope > .row").forEach((row, i) => {
+      const l = links[i], pickOne = el("select"); pickOne.setAttribute("aria-label", "Relationship of " + name(members, l.parent_id, "user_id"));
+      pickOne.append(el("option", "Relationship?", { value: "" }), ...relations.map(r => el("option", r, { value: r }))); pickOne.value = l.relationship || "";
+      pickOne.onchange = () => run(db.from("guardians").update({ relationship: pickOne.value || null }).match({ parent_id: l.parent_id, student_id: l.student_id }));
+      row.classList.add("stack"); row.querySelector("span").append(el("br"), pickOne);
+    });
+    form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(rows, x => x.full_name)], ["relationship", "Relationship to the ward", relations.map(r => [r, r])]], "Link parent", v => add("guardians", v));
   },
   async Teachers() {
     const [rows, classes, subjects, members] = await Promise.all([get("teacher_assignments"), get("classes"), get("subjects"), get("members")]);
@@ -405,6 +413,8 @@ const mime = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", pn
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 // Same upload as the library's, but it reports how far it has got.
 async function upload(path, file) {
+  // Some cloud-only or half-downloaded files arrive with nothing in them.
+  if (!(await file.slice(0, 1).arrayBuffer().catch(() => null))?.byteLength) return { error: { message: `${file.name} is empty or could not be read. Check that it opens on your device.` } };
   const { data: { session } } = await db.auth.getSession();
   return new Promise(done => {
     const x = new XMLHttpRequest();
@@ -681,7 +691,7 @@ async function logins(people) {
 }
 
 // ----- Principal: class list upload -----
-const columns = ["Student name", "Class", "Student email", "Parent name", "Parent email"];
+const columns = ["Student name", "Class", "Student email", "Parent name", "Parent email", "Relationship"];
 function csvRows(text) {
   const rows = [], first = text.split("\n", 1)[0], sep = first.split(";").length > first.split(",").length ? ";" : first.includes("\t") ? "\t" : ",";
   let row = [], cell = "", quoted = false;
@@ -732,12 +742,12 @@ function families(rows) {
   const head = (rows.shift() || []).map(h => h.trim().toLowerCase()), at = columns.map(c => head.indexOf(c.toLowerCase()));
   if (at[0] < 0 || at[1] < 0) throw new Error(`the first row must have these headings: ${columns.join(", ")}`);
   return rows.map(r => at.map(i => (i < 0 ? "" : String(r[i] ?? "").trim()))).filter(r => r.some(Boolean))
-    .map(([student, cls, semail, parent, pemail]) => ({ student: student.toUpperCase(), cls, semail: semail.toLowerCase(), parent: parent.toUpperCase(), pemail: pemail.toLowerCase() }));
+    .map(([student, cls, semail, parent, pemail, relation]) => ({ student: student.toUpperCase(), cls, semail: semail.toLowerCase(), parent: parent.toUpperCase(), pemail: pemail.toLowerCase(), relation }));
 }
 function classList() {
   const c = card("Add students and parents from a list");
   c.append(el("small", "Upload an Excel (.xlsx) or CSV file. One student per row. Teachers can fill in the template and send it to you."), el("br"),
-    button("Download the template", () => download("class list.csv", [columns, ["AMA MENSAH", "JHS 1", "", "KOJO MENSAH", "parent@example.com"]])));
+    button("Download the template", () => download("class list.csv", [columns, ["AMA MENSAH", "JHS 1", "", "KOJO MENSAH", "parent@example.com", "Father"]])));
   const pickFile = el("input", null, { type: "file", accept: ".xlsx,.csv" }), out = el("div");
   pickFile.setAttribute("aria-label", "Class list file"); c.append(pickFile, out);
   pickFile.onchange = async () => {
@@ -773,7 +783,7 @@ function classList() {
       let added = 0;
       for (const [n, x] of good.entries()) {
         say(`Adding students: ${n + 1} of ${good.length}…`);
-        const { error } = await db.rpc("import_row", { s: school, class_name: x.cls, student_name: x.student, student_email: x.semail, parent_name: x.parent, parent_email: x.pemail });
+        const { error } = await db.rpc("import_row", { s: school, class_name: x.cls, student_name: x.student, student_email: x.semail, parent_name: x.parent, parent_email: x.pemail, relationship: x.relation });
         if (error) failed.push(`${x.student}: ${error.message}`); else added++;
       }
       say();
@@ -878,6 +888,9 @@ tabs.Fees = async function () {
   recording(students, balances, paid);
 };
 let current = "Classes", menu = tabs;
+// Each card takes only its own height, so the next one sits right under it instead of waiting for the tallest neighbour.
+const fit = new ResizeObserver(all => all.forEach(e => e.target.style.gridRowEnd = "span " + (Math.ceil(e.borderBoxSize[0].blockSize) + 16)));
+new MutationObserver(() => [...$("#view").children].forEach(x => fit.observe(x))).observe($("#view"), { childList: true });
 // ----- Look and feel -----
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function avatar(text) {
@@ -1040,8 +1053,12 @@ const studentHome = async () => {
   await news();
 };
 const parentHome = async () => {
-  const [students, { balances }] = await Promise.all([get("students"), fees()]);
+  const [students, { balances }, links, classes] = await Promise.all([get("students"), fees(), get("guardians"), get("classes")]);
   welcome([["My wards", students.length], ["Total owing", owed(balances)]]);
+  if (students.length) list(card("My wards"), students, x => {
+    const how = links.find(l => l.student_id === x.id && l.parent_id === uid)?.relationship;
+    return `${x.full_name}, ${name(classes, x.class_id)}${how ? " (you are listed as " + how + ")" : ""}`;
+  });
   await news();
 };
 const bursarHome = async () => {
