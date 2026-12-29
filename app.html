@@ -40,6 +40,43 @@ body.in nav button{display:flex;align-items:center;gap:10px}
   body.in nav{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;flex-wrap:nowrap;overflow-x:auto;background:#fff;border-top:1px solid var(--line);padding:6px 8px;gap:4px}
   body.in nav button{flex:1 0 auto;min-width:68px;flex-direction:column;gap:2px;font-size:.7rem;padding:6px;background:transparent;border-color:transparent;color:var(--muted)}
   body.in nav button[aria-current=true]{color:#0f766e;background:#e6f7f5}}
+body{background:radial-gradient(900px 420px at 100% -5%,#d9f6f1,transparent 60%),radial-gradient(700px 420px at -10% 100%,#e4e9ff,transparent 60%),#f3f6fa;background-attachment:fixed}
+#msg:not(:empty){pointer-events:none;position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:9;background:#0b2a4a;color:#fff;padding:10px 18px;border-radius:30px;box-shadow:0 8px 24px #0b2a4a40;max-width:90%;width:max-content;animation:rise .3s}
+html{scroll-padding-bottom:96px;scroll-padding-top:12px}
+#view{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;align-content:start}
+#view>*{margin:0;min-width:0}#view>.hello,#view>.stats,#view>.tiles,#view>.page{grid-column:1/-1}
+#view>*{animation:rise .45s both}#view>:nth-child(2){animation-delay:.06s}#view>:nth-child(3){animation-delay:.12s}#view>:nth-child(4){animation-delay:.18s}#view>:nth-child(n+5){animation-delay:.24s}#view.still>*{animation:none}
+@keyframes rise{from{opacity:0;translate:0 14px}}
+.hello,.page{position:relative;overflow:hidden;color:#fff;border-radius:20px;background:linear-gradient(120deg,#0b2a4a,#0f766e 70%,#14b8a6);padding:22px}
+.hello::before,.hello::after,.page::after{content:"";position:absolute;border-radius:50%;background:#ffffff1c;width:190px;height:190px;right:-40px;top:-70px;animation:float 7s ease-in-out infinite alternate}
+.hello::before{width:110px;height:110px;right:120px;top:auto;bottom:-60px;animation-delay:-3s}
+@keyframes float{to{translate:-18px 22px;scale:1.12}}
+.hello small,.hello p,.page p{color:#d9fbf5}.page{display:flex;gap:14px;align-items:center}.page h1{font-size:1.5rem;line-height:1.2}.page svg{width:46px;height:46px;padding:10px;background:#ffffff24;border-radius:14px}
+.card{border:0;border-radius:18px;box-shadow:0 8px 26px #0b2a4a12;transition:box-shadow .2s}.card:hover{box-shadow:0 14px 34px #0b2a4a1f}
+.card h2{display:flex;align-items:center;gap:9px}.card h2::before{content:"";width:5px;height:1.1em;border-radius:3px;background:linear-gradient(#14b8a6,#6366f1)}
+.row{padding:12px 6px;border-radius:10px;transition:background .2s}.row:hover{background:#f2f8fb}.row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+button{transition:transform .15s,box-shadow .15s,background .2s}button:hover{transform:translateY(-2px);box-shadow:0 6px 14px #0b2a4a26}button:active{transform:none}
+input,select,textarea{transition:border-color .2s,box-shadow .2s;background:#fbfdff}input:focus,select:focus,textarea:focus{outline:0;border-color:#14b8a6;box-shadow:0 0 0 3px #14b8a633}
+.stats div{display:grid;gap:2px;border:0;box-shadow:0 8px 22px #0b2a4a12;transition:translate .2s}.stats div:hover{translate:0 -3px}.stats div svg{padding:7px;width:36px;height:36px;border-radius:11px;margin-bottom:6px}
+.stats div:first-child{background:linear-gradient(135deg,#0b2a4a,#164e7a)}.stats div:first-child svg{background:#ffffff22;color:#fff}
+.c0 svg{background:#e0e7ff;color:#4338ca}.c1 svg{background:#ccfbf1;color:#0f766e}.c2 svg{background:#fef3c7;color:#b45309}.c3 svg{background:#ffe4e6;color:#be123c}.c4 svg{background:#e0f2fe;color:#0369a1}
+.tiles button{border:0;box-shadow:0 4px 14px #0b2a4a0f;border-radius:14px}.tiles button:hover svg{animation:pop .4s}@keyframes pop{50%{scale:1.25}}
+.av{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;margin-right:10px;font:700 .8rem system-ui;vertical-align:middle;float:left}
+.av.c0{background:#e0e7ff;color:#3730a3}.av.c1{background:#ccfbf1;color:#115e59}.av.c2{background:#fef3c7;color:#92400e}.av.c3{background:#ffe4e6;color:#9f1239}.av.c4{background:#e0f2fe;color:#075985}
+.badge{font-size:.75rem;padding:4px 10px;border-radius:20px;text-transform:capitalize;white-space:nowrap}.good{background:#dcfce7;color:#166534}.wait{background:#fef3c7;color:#92400e}.bad{background:#ffe4e6;color:#9f1239}
+meter{display:block;width:100%;max-width:260px;height:10px}
+.ring{position:relative;display:grid;justify-items:center;gap:4px;margin:6px auto}.ring svg{width:132px;height:132px}.ring circle{stroke-width:11;stroke:#e6edf4}.ring circle.fill{stroke:#14b8a6;animation:draw 1s ease-out both}.ring strong{position:absolute;top:50px;font-size:1.5rem}
+@keyframes draw{from{stroke-dasharray:0 100}}
+.rings{display:flex;flex-wrap:wrap;justify-content:space-around;gap:12px}
+.bars{display:flex;gap:10px;justify-content:space-around;text-align:center}.bars div{flex:1;max-width:60px;display:grid;gap:4px}.bars span{height:130px;display:flex;align-items:flex-end;background:#eef3f8;border-radius:10px;overflow:hidden}
+.bars i{display:block;width:100%;border-radius:10px;background:linear-gradient(#6366f1,#14b8a6);transform-origin:bottom;animation:grow .7s ease-out both}@keyframes grow{from{scale:1 0}}.bars b{font-size:.75rem}
+.pickers{display:flex;gap:8px;margin-bottom:8px}
+.seg{display:flex;gap:4px}.seg button{padding:6px 10px;font-size:.78rem;background:#eef3f8;color:#51647a;border:0}
+.seg button.present[aria-pressed=true]{background:#16a34a;color:#fff}.seg button.late[aria-pressed=true]{background:#d97706;color:#fff}.seg button.absent[aria-pressed=true]{background:#e11d48;color:#fff}
+#login{background:#fff;padding:28px;border-radius:20px;box-shadow:0 20px 50px #0b2a4a1f;animation:rise .5s}
+@media(max-width:520px){.row{flex-wrap:wrap}.seg{width:100%}.seg button{flex:1}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.ghost{background:#ffffff26;border-color:#ffffff55;padding:6px 12px;font-size:.85rem;margin-bottom:8px;position:relative;z-index:1}
 </style>
 </head>
 <body>
@@ -62,7 +99,8 @@ body.in nav button{display:flex;align-items:center;gap:10px}
 const db = supabase.createClient("https://eqyrogiaciyghzupukts.supabase.co", "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4",
   { auth: { storage: window.sessionStorage } });
 const $ = s => document.querySelector(s);
-const say = t => { $("#msg").textContent = t || ""; };
+let toast;
+const say = t => { clearTimeout(toast); $("#msg").textContent = t || ""; if (t && !t.endsWith("…")) toast = setTimeout(() => say(), t === "Saved." ? 2500 : 6000); };
 let me, school, uid, refresh;
 
 // Text is always set with textContent, so names typed by users can never run as code.
@@ -105,7 +143,7 @@ function form(c, fields, button, submit) {
     e.preventDefault(); b.disabled = true;
     const v = Object.fromEntries(new FormData(f));
     Object.keys(v).forEach(k => { v[k] = typeof v[k] === "string" ? v[k].trim() || null : v[k].size ? v[k] : null; });
-    if (await submit(v)) refresh();
+    if (await submit(v)) { $("#view").classList.add("still"); refresh(); }
     b.disabled = false;
   };
   c.append(f);
@@ -123,7 +161,7 @@ const tabs = {
   } },
   async People() {
     const rows = await get("members"), c = card("People");
-    list(c, rows, r => `${r.full_name} (${r.role})`);
+    list(c, rows, r => `${r.full_name} (${r.role})`); faces(c, rows.map(r => r.full_name));
     const n = card("Add a person");
     n.append(el("small", "Their login (email and password) must be created first."));
     form(n, [["name", "Full name"], ["email", "Login email"], ["role", "Choose role", [["teacher","Teacher"],["bursar","Bursar"],["student","Student"],["parent","Parent"]]]], "Add person",
@@ -132,7 +170,7 @@ const tabs = {
   async Students() {
     const [rows, classes, members, links] = await Promise.all([get("students"), get("classes"), get("members"), get("guardians")]);
     const c = card("Students");
-    list(c, rows, r => `${r.full_name}, ${name(classes, r.class_id)}`, r => remove("students", { id: r.id }));
+    list(c, rows, r => `${r.full_name}, ${name(classes, r.class_id)}`, r => remove("students", { id: r.id })); faces(c, rows.map(r => r.full_name));
     const of = role => opts(members.filter(m => m.role === role), m => m.full_name, "user_id");
     form(c, [["full_name", "Student's full name"], ["class_id", "Choose class", opts(classes, x => x.name)], ["user_id", "Student login (optional)", of("student"), true]], "Add student", v => add("students", v));
     const free = rows.filter(r => !r.user_id);
@@ -177,7 +215,7 @@ const teacherTabs = {
   async "My classes"() {
     const [m, students] = await Promise.all([mine(), get("students")]);
     if (!m.pairs.size) return card("My classes").append(el("small", "You have not been assigned a class yet. Ask your principal."));
-    for (const [pair, label] of m.pairs) list(card(label), students.filter(x => x.class_id === pair.split("|")[0]), x => x.full_name);
+    for (const [pair, label] of m.pairs) { const c = card(label), roll = students.filter(x => x.class_id === pair.split("|")[0]); list(c, roll, x => x.full_name); faces(c, roll.map(x => x.full_name)); }
   },
   async Materials() {
     const [m, all] = await Promise.all([mine(), get("materials")]);
@@ -475,7 +513,7 @@ tabs.Results = async function () {
     const total = students.filter(x => x.class_id === cls).length;
     items.forEach(r => {
       const n = marks.filter(k => k.assessment_id === r.id).length;
-      line(c, `${r.title}: ${n} of ${total} scored. ${r.released ? "Released" : "Waiting"}`, button(r.released ? "View" : "Review", () => { say(); review(r, `${name(classes, cls)}, ${name(subjects, sub)}`); }));
+      line(c, `${r.title}: ${n} of ${total} scored`, badge(r.released ? "Released" : "Waiting", r.released ? "good" : "wait"), button(r.released ? "View" : "Review", () => { say(); review(r, `${name(classes, cls)}, ${name(subjects, sub)}`); }));
     });
   }
 };
@@ -484,12 +522,24 @@ async function review(a, where) {
   const [students, { data: marks, error }, { data: qs, error: e2 }] = await Promise.all([get("students"),
     db.from("marks").select("*").eq("assessment_id", a.id), db.from("questions").select("*").eq("assessment_id", a.id)]);
   if (error || e2) return say((error || e2).message);
-  const c = card(`${a.title}: ${where}`); c.append(button("Back", () => show("Results")));
   const outOf = a.kind === "exam" ? Number(a.max_score) : (qs || []).reduce((t, q) => t + Number(q.points), 0);
-  const scores = marks.map(k => Number(k.score));
-  if (scores.length) c.append(el("p", `Average ${(scores.reduce((x, y) => x + y, 0) / scores.length).toFixed(1)}, highest ${Math.max(...scores)}, lowest ${Math.min(...scores)}${outOf ? ", out of " + outOf : ""}.`));
-  const roll = students.filter(x => x.class_id === a.class_id);
-  roll.forEach(x => { const k = marks.find(m => m.student_id === x.id); line(c, x.full_name, el("strong", k ? String(k.score) : "No score")); });
+  const scores = marks.map(k => Number(k.score)), roll = students.filter(x => x.class_id === a.class_id);
+  const avg = scores.length ? scores.reduce((x, y) => x + y, 0) / scores.length : null;
+  const hero = el("div", null, { className: "hello" });
+  const back = button("← Back", () => go("Results")); back.className = "ghost";
+  hero.append(back, el("h1", a.title), el("p", `${where}${outOf ? ", out of " + outOf : ""}`)); $("#view").append(hero);
+  const stats = el("div", null, { className: "stats" });
+  [["Scored", `${marks.length} / ${roll.length}`, "Students"], ["Average", avg == null ? "–" : avg.toFixed(1), "Results"], ["Highest", scores.length ? Math.max(...scores) : "–", "Results"], ["Lowest", scores.length ? Math.min(...scores) : "–", "Results"]].forEach(([label, value, pic], n) => {
+    const box = el("div", null, { className: "c" + n }), v = el("strong"); box.append(icon(pic), el("small", label), v); countUp(v, value); stats.append(box);
+  });
+  $("#view").append(stats);
+  const c = card("Scores");
+  if (avg != null && outOf) chartCard("Class average", ring(Math.round(100 * avg / outOf), "Average score"));
+  roll.forEach(x => {
+    const k = marks.find(m => m.student_id === x.id), end = k ? el("strong", outOf ? `${k.score} / ${outOf}` : String(k.score)) : badge("No score", "wait");
+    const s = line(c, x.full_name, end); s.prepend(avatar(x.full_name));
+    if (k && outOf) { const m = el("meter", null, { min: 0, max: outOf, value: Number(k.score) }); m.setAttribute("aria-label", "Score"); s.append(m); }
+  });
   if (a.released) return c.append(el("p", "Released to students and parents."));
   const missing = roll.filter(x => !marks.some(m => m.student_id === x.id)).length;
   c.append(el("small", "Something wrong? Ask the teacher to correct an exam score before you release."), el("br"));
@@ -500,8 +550,114 @@ async function review(a, where) {
 }
 tabs.Fees = feeTabs.Fees;
 let current = "Classes", menu = tabs;
+// ----- Look and feel -----
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function avatar(text) {
+  const a = el("i", text.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase(), { className: "av c" + [...text].reduce((t, ch) => t + ch.charCodeAt(0), 0) % 5 });
+  a.setAttribute("aria-hidden", "true"); return a;
+}
+const badge = (text, tone) => el("b", text, { className: "badge " + tone });
+// Put initials beside each row of a card, in the same order as the names.
+function faces(c, names) { c.querySelectorAll(":scope > .row > span").forEach((x, i) => { if (names[i]) x.prepend(avatar(names[i])); }); }
+function svgEl(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function ring(percent, label) {
+  const box = el("div", null, { className: "ring" }), svg = svgEl("svg", { viewBox: "0 0 120 120", role: "img", "aria-label": `${label}: ${percent == null ? "no data" : percent + "%"}` });
+  svg.append(svgEl("circle", { cx: 60, cy: 60, r: 50, class: "track" }));
+  if (percent) svg.append(svgEl("circle", { cx: 60, cy: 60, r: 50, class: "fill", pathLength: 100, "stroke-dasharray": `${percent} 100`, transform: "rotate(-90 60 60)" }));
+  box.append(svg, el("strong", percent == null ? "–" : percent + "%"), el("small", label)); return box;
+}
+function bars(rows) { // [label, percent]
+  const box = el("div", null, { className: "bars" });
+  rows.forEach(([label, pct], n) => {
+    const col = el("div"), track = el("span"), bar = el("i");
+    bar.style.height = Math.max(pct, 2) + "%"; bar.style.animationDelay = n * 70 + "ms"; track.append(bar);
+    col.append(el("b", pct + "%"), track, el("small", label)); box.append(col);
+  });
+  return box;
+}
+function countUp(node, value) {
+  const m = String(value).match(/^(\D*)([\d.]+)$/);
+  if (calm || !m) return void (node.textContent = value);
+  const to = Number(m[2]), places = (m[2].split(".")[1] || "").length, start = performance.now();
+  node.textContent = value;
+  const step = now => { const t = Math.min(1, (now - start) / 700); node.textContent = m[1] + (to * (1 - (1 - t) ** 3)).toFixed(places); if (t < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+const here = rows => rows.length ? Math.round(100 * rows.filter(r => r.status !== "absent").length / rows.length) : null;
+const today = () => new Date().toISOString().slice(0, 10);
+const nice = day => new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+function lastDays(rows, count = 5) { return [...new Set(rows.map(r => r.day))].sort().slice(-count).map(d => [nice(d).split(",")[0], here(rows.filter(r => r.day === d))]); }
+const blurbs = { Classes: "Set up classes and subjects", People: "Staff, students and parents with logins", Students: "Enrolment and parent links", Teachers: "Who teaches what", Announcements: "Messages to the whole school",
+  Results: "Scores by class and subject", Fees: "Charges, payments and receipts", Attendance: "Daily register", "My classes": "Your classes and students", Materials: "Share files, videos and notes",
+  Quizzes: "Online quizzes", "Enter marks": "Paper tests and exams", Lessons: "Your files, videos and notes" };
+function banner(tab) {
+  const h = el("div", null, { className: "page" }), t = el("div");
+  t.append(el("h1", tab), el("p", blurbs[tab] || "")); h.append(icon(tab), t); $("#view").append(h);
+}
+
+// ----- Attendance -----
+async function register(filter) {
+  let q = db.from("attendance").select("*").eq("school_id", school).order("day", { ascending: false }).limit(1000);
+  if (filter) q = q.eq(...filter);
+  const { data, error } = await q; if (error) throw error; return data;
+}
+let pick = {};
+teacherTabs.Attendance = async function () {
+  const [m, classes, students, rows] = await Promise.all([mine(), get("classes"), get("students"), register()]);
+  const ids = [...new Set([...m.pairs.keys()].map(p => p.split("|")[0]))];
+  if (!ids.length) return card("Attendance").append(el("small", "You have not been assigned a class yet."));
+  if (!ids.includes(pick.cls)) pick.cls = ids[0];
+  pick.day = pick.day || today();
+  const c = card("Take the register"), bar = el("div", null, { className: "pickers" });
+  const sel = el("select"); sel.setAttribute("aria-label", "Class"); ids.forEach(id => sel.append(el("option", name(classes, id), { value: id }))); sel.value = pick.cls;
+  const date = el("input", null, { type: "date", value: pick.day, max: today() }); date.setAttribute("aria-label", "Date");
+  sel.onchange = () => { pick.cls = sel.value; refresh(); }; date.onchange = () => { pick.day = date.value || today(); refresh(); };
+  bar.append(sel, date); c.append(bar);
+  const roll = students.filter(x => x.class_id === pick.cls), chosen = new Map();
+  if (!roll.length) return c.append(el("small", "No students in this class yet."));
+  const saved = rows.filter(r => r.day === pick.day);
+  if (!saved.some(r => r.class_id === pick.cls)) c.append(el("small", "Not saved yet. Everyone starts as present; change anyone who is not."));
+  roll.forEach(x => {
+    chosen.set(x.id, saved.find(r => r.student_id === x.id)?.status || "present");
+    const seg = el("div", null, { className: "seg" });
+    ["present", "late", "absent"].forEach(v => {
+      const b = button(v[0].toUpperCase() + v.slice(1), () => { chosen.set(x.id, v); [...seg.children].forEach(o => o.setAttribute("aria-pressed", o === b)); });
+      b.className = v; b.setAttribute("aria-pressed", chosen.get(x.id) === v); seg.append(b);
+    });
+    line(c, x.full_name, seg).prepend(avatar(x.full_name));
+  });
+  c.append(button("Save register", async () => {
+    if (await run(db.from("attendance").upsert(roll.map(x => ({ school_id: school, class_id: pick.cls, student_id: x.id, day: pick.day, status: chosen.get(x.id), marked_by: uid })), { onConflict: "student_id,day" }))) refresh();
+  }));
+};
+tabs.Attendance = async function () {
+  const [classes, students, rows] = await Promise.all([get("classes"), get("students"), register()]);
+  const day = pick.day || today(), c = card("Register by class"), date = el("input", null, { type: "date", value: day, max: today() });
+  date.setAttribute("aria-label", "Date"); date.onchange = () => { pick.day = date.value || today(); refresh(); }; c.append(date);
+  classes.forEach(k => {
+    const got = rows.filter(r => r.day === day && r.class_id === k.id), total = students.filter(x => x.class_id === k.id).length;
+    const s = line(c, k.name, got.length ? badge(`${here(got)}% in school`, "good") : badge("Not taken", "wait"));
+    const away = got.filter(r => r.status === "absent").map(r => name(students, r.student_id));
+    s.append(el("br"), el("small", got.length ? (away.length ? "Absent: " + away.join(", ") : "Nobody absent") : `${total} student(s)`));
+  });
+  const t = card("Last school days");
+  t.append(rows.length ? bars(lastDays(rows)) : el("small", "Charts appear after teachers save a register."));
+};
+async function myAttendance(student, title) {
+  const rows = await register(["student_id", student.id]), c = card(title);
+  c.append(ring(here(rows), "Attendance"));
+  list(c, rows.slice(0, 7), r => nice(r.day));
+  c.querySelectorAll(":scope > .row").forEach((x, i) => x.append(badge(rows[i].status, { present: "good", late: "wait", absent: "bad" }[rows[i].status])));
+}
+studentTabs.Attendance = async () => myAttendance(await myRecord(), "My attendance");
+parentTabs.Attendance = async () => {
+  const students = await get("students");
+  if (!students.length) return card("Attendance").append(el("small", "No ward is linked to you yet. Ask the school."));
+  for (const x of students) await myAttendance(x, x.full_name);
+};
+
 // ----- Dashboards -----
-const icons = { Home: "M3 11l9-8 9 8M5 10v10h14V10", Classes: "M3 5h18v12H3zM8 21h8", "My classes": "M3 5h18v12H3zM8 21h8", People: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6",
+const icons = { Attendance: "M5 5h14v15H5zM8 3v4M16 3v4M5 10h14M9 15l2 2 4-4", Home: "M3 11l9-8 9 8M5 10v10h14V10", Classes: "M3 5h18v12H3zM8 21h8", "My classes": "M3 5h18v12H3zM8 21h8", People: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6",
   Students: "M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5", Teachers: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", Announcements: "M3 10v4h4l9 5V5l-9 5zM19 9v6",
   Results: "M4 20V10M10 20V4M16 20v-7M22 20H2", Fees: "M3 6h18v12H3zM3 10h18M7 15h4", Materials: "M4 4h10l6 6v10H4zM14 4v6h6", Lessons: "M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1zM12 6v14",
   Quizzes: "M4 4h16v16H4zM8 12l3 3 5-6", "Enter marks": "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" };
@@ -509,16 +665,22 @@ function icon(tab) {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
   svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", icons[tab] || icons.Home); svg.append(path); return svg;
 }
-function go(tab) { say(); show(tab); }
+function go(tab) { say(); scrollTo(0, 0); $("#view").classList.remove("still"); show(tab); }
 function welcome(stats) {
-  const hero = el("div", null, { className: "hello" }); hero.append(el("small", "Welcome back"), el("h1", me.full_name)); $("#view").append(hero);
+  const hero = el("div", null, { className: "hello" });
+  hero.append(el("small", nice(today())), el("h1", `Welcome back, ${me.full_name}`), el("p", me.schools.name)); $("#view").append(hero);
   const row = el("div", null, { className: "stats" });
-  stats.forEach(([label, value]) => { const b = el("div"); b.append(el("small", label), el("strong", String(value))); row.append(b); });
+  const marks = ["Students", "Teachers", "Classes", "Fees", "Materials", "Lessons", "Quizzes", "Results"];
+  stats.forEach(([label, value], n) => {
+    const b = el("div", null, { className: "c" + n % 5 }), v = el("strong");
+    b.append(icon(marks.find(k => label.includes(k.replace(/s$/, ""))) || (/owing|Collected/.test(label) ? "Fees" : "Home")), el("small", label), v); countUp(v, value); row.append(b);
+  });
   $("#view").append(row);
   const tiles = el("div", null, { className: "tiles" });
   Object.keys(menu).filter(t => t !== "Home").forEach(t => { const b = button(t, () => go(t)); b.prepend(icon(t)); tiles.append(b); });
   $("#view").append(tiles);
 }
+function chartCard(title, ...content) { const c = card(title); c.append(...content); return c; }
 async function news() {
   const rows = await get("announcements"), c = card("Announcements");
   rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -528,6 +690,11 @@ const owed = balances => money(balances.reduce((t, b) => t + Number(b.balance), 
 const principalHome = async () => {
   const [students, members, classes, { balances }] = await Promise.all([get("students"), get("members"), get("classes"), fees()]);
   welcome([["Students", students.length], ["Teachers", members.filter(m => m.role === "teacher").length], ["Classes", classes.length], ["Fees owing", owed(balances)]]);
+  const rows = await register(), billed = balances.reduce((t, b) => t + Number(b.amount || 0), 0), due = balances.reduce((t, b) => t + Number(b.balance), 0);
+  chartCard("Attendance, last school days", rows.length ? bars(lastDays(rows)) : el("small", "Charts appear after teachers save a register."));
+  const rings = el("div", null, { className: "rings" });
+  rings.append(ring(here(rows.filter(r => r.day === today())), "In school today"), ring(billed ? Math.round(100 * (billed - due) / billed) : null, "Fees collected"));
+  chartCard("At a glance", rings);
   await news();
 };
 Object.assign(tabs, { Home: principalHome });
@@ -553,13 +720,18 @@ const bursarHome = async () => {
   welcome([["Students", students.length], ["Total owing", owed(balances)], ["Collected", money(paid.reduce((t, p) => t + Number(p.amount), 0))]]);
   await news();
 };
+function sorted(obj, after) { // show Attendance next to the tab it belongs with
+  const e = Object.entries(obj).filter(([k]) => k !== "Attendance"), i = e.findIndex(([k]) => k === after) + 1;
+  e.splice(i, 0, ["Attendance", obj.Attendance]); return Object.fromEntries(e);
+}
 function menuFor(role) {
-  return { principal: () => order(principalHome, tabs), teacher: () => order(teacherHome, teacherTabs), student: () => order(studentHome, studentTabs),
+  return { principal: () => order(principalHome, sorted(tabs, "Students")), teacher: () => order(teacherHome, sorted(teacherTabs, "My classes")), student: () => order(studentHome, studentTabs),
     parent: () => order(parentHome, parentTabs), bursar: () => order(bursarHome, feeTabs) }[role]?.();
 }
 async function show(tab) {
   current = tab; refresh = () => show(tab); clearInterval(timer); $("#view").replaceChildren();
   [...$("#tabs").children].forEach(b => b.setAttribute("aria-current", b.textContent === tab));
+  if (tab !== "Home") banner(tab);
   try { await menu[tab](); } catch (e) { say("Could not load: " + e.message); }
 }
 async function start() {
