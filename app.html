@@ -381,7 +381,7 @@ const parentTabs = {
       c.append(el("p", "Total owing: " + money(mineOwed.reduce((t, b) => t + Number(b.balance), 0))));
       list(c, mineOwed, b => `${b.item}: ${money(b.amount)}, owing ${money(b.balance)}${b.due_on ? ", due " + b.due_on : ""}`);
     }
-    const r = card("Receipts"); r.append(el("small", "Pay at the school office for now. Online payment is coming soon."));
+    const r = card("Receipts"); r.append(el("p", "Pay at the school office for now. Online payment is coming soon."));
     receipts(r, paid, balances, students);
   }
 };
