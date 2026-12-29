@@ -44,7 +44,7 @@ nav button{background:var(--soft);color:var(--text);border-color:var(--line)}nav
 const db = supabase.createClient("https://eqyrogiaciyghzupukts.supabase.co", "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4");
 const $ = s => document.querySelector(s);
 const say = t => { $("#msg").textContent = t || ""; };
-let me, school;
+let me, school, uid, refresh;
 
 // Text is always set with textContent, so names typed by users can never run as code.
 function el(tag, text, attrs = {}) { const e = document.createElement(tag); if (text != null) e.textContent = text; Object.assign(e, attrs); return e; }
@@ -63,7 +63,7 @@ function list(c, rows, label, onRemove, action = "Remove") {
   if (!rows.length) c.append(el("small", "Nothing here yet."));
   rows.forEach(r => {
     const line = el("div", null, { className: "row" }); line.append(el("span", label(r)));
-    if (onRemove) line.append(el("button", action, { type: "button", onclick: async () => { if (confirm(action + " " + label(r) + "?")) { if (await onRemove(r)) show(current); } } }));
+    if (onRemove) line.append(el("button", action, { type: "button", onclick: async () => { if (confirm(action + " " + label(r) + "?")) { if (await onRemove(r)) refresh(); } } }));
     c.append(line);
   });
 }
@@ -76,14 +76,14 @@ function form(c, fields, button, submit) {
       i = el("select"); i.append(el("option", ph, { value: "" }));
       options.forEach(([v, t]) => i.append(el("option", t, { value: v })));
     } else i = el(name === "body" ? "textarea" : "input", null, { placeholder: ph });
-    i.name = name; i.required = !optional; i.setAttribute("aria-label", ph); f.append(i);
+    i.name = name; i.required = !optional; if (name === "url") i.type = "url"; if (["minutes","max_score","points","score"].includes(name)) { i.type = "number"; i.min = name === "score" ? "0" : "1"; i.step = name === "minutes" ? "1" : "any"; } i.setAttribute("aria-label", ph); f.append(i);
   });
   const b = el("button", button); f.append(b);
   f.onsubmit = async e => {
     e.preventDefault(); b.disabled = true;
     const v = Object.fromEntries(new FormData(f));
     Object.keys(v).forEach(k => { v[k] = v[k].trim() || null; });
-    if (await submit(v)) show(current);
+    if (await submit(v)) refresh();
     b.disabled = false;
   };
   c.append(f);
@@ -130,11 +130,112 @@ const tabs = {
     list(c, rows, r => `${r.title}: ${r.body}`, r => remove("announcements", { id: r.id }));
   }
 };
-let current = "Classes";
+
+// ----- Teacher portal -----
+function button(text, onclick) { return el("button", text, { type: "button", onclick }); }
+// The class and subject pairs this teacher is assigned to today.
+async function mine() {
+  const [a, classes, subjects] = await Promise.all([get("teacher_assignments"), get("classes"), get("subjects")]);
+  const today = new Date().toISOString().slice(0, 10);
+  const pairs = new Map(a.filter(r => r.teacher_id === uid && r.starts_on <= today && (!r.ends_on || r.ends_on >= today))
+    .map(r => [r.class_id + "|" + r.subject_id, `${name(classes, r.class_id)}, ${name(subjects, r.subject_id)}`]));
+  return { pairs, label: r => pairs.get(r.class_id + "|" + r.subject_id) };
+}
+const pairField = m => ["pair", "Choose class and subject", [...m.pairs]];
+const split = v => { const [class_id, subject_id] = v.pair.split("|"); delete v.pair; return { ...v, class_id, subject_id }; };
+function line(c, text, ...buttons) { const d = el("div", null, { className: "row" }); const s = el("span", text); d.append(s, ...buttons); c.append(d); return s; }
+
+const teacherTabs = {
+  async "My classes"() {
+    const [m, students] = await Promise.all([mine(), get("students")]);
+    if (!m.pairs.size) return card("My classes").append(el("small", "You have not been assigned a class yet. Ask your principal."));
+    for (const [pair, label] of m.pairs) list(card(label), students.filter(x => x.class_id === pair.split("|")[0]), x => x.full_name);
+  },
+  async Materials() {
+    const [m, all] = await Promise.all([mine(), get("materials")]);
+    const c = card("Share a video link or note");
+    form(c, [pairField(m), ["title", "Title"], ["url", "Video or file link, starting https:// (optional)", null, true], ["notes", "Notes (optional)", null, true]], "Share", v => {
+      if (!v.url && !v.notes) { say("Add a link or a note."); return false; }
+      return add("materials", split(v));
+    });
+    const l = card("Shared materials"), rows = all.filter(m.label);
+    if (!rows.length) l.append(el("small", "Nothing here yet."));
+    rows.forEach(r => {
+      const s = line(l, `${r.title} (${m.label(r)})`, button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await remove("materials", { id: r.id })) refresh(); }));
+      if (r.url && r.url.startsWith("https://")) s.append(" ", el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
+      if (r.notes) s.append(el("br"), el("small", r.notes));
+    });
+  },
+  async Quizzes() {
+    const [m, all] = await Promise.all([mine(), get("assessments")]);
+    const c = card("New quiz");
+    form(c, [pairField(m), ["title", "Quiz title"], ["minutes", "Time limit in minutes"]], "Create quiz", v => add("assessments", { ...split(v), kind: "quiz" }));
+    const l = card("My quizzes"), rows = all.filter(r => r.kind === "quiz" && m.label(r));
+    if (!rows.length) l.append(el("small", "Nothing here yet."));
+    rows.forEach(r => line(l, `${r.title} (${m.label(r)}) ${r.published ? "Published" : "Draft"}`, button("Open", () => { say(); openQuiz(r.id); })));
+  },
+  async Marks() {
+    const [m, all] = await Promise.all([mine(), get("assessments")]);
+    const c = card("New exam or test");
+    form(c, [pairField(m), ["title", "Title, e.g. Mid-term test"], ["max_score", "Marked out of"]], "Create", v => add("assessments", { ...split(v), kind: "exam" }));
+    const l = card("Marks"), rows = all.filter(r => r.kind !== "assignment" && m.label(r));
+    if (!rows.length) l.append(el("small", "Nothing here yet."));
+    rows.forEach(r => line(l, `${r.title} (${m.label(r)})${r.released ? " Released" : ""}`, button("Open", () => { say(); openMarks(r); })));
+  }
+};
+async function openQuiz(id) {
+  refresh = () => openQuiz(id); $("#view").replaceChildren();
+  const all = await get("assessments"), quiz = all.find(r => r.id === id);
+  const [{ data: qs, error }, { data: keys, error: e2 }] = await Promise.all([
+    db.from("questions").select("*").eq("assessment_id", id).order("position"), db.from("answer_keys").select("*")]);
+  if (error || e2) return say((error || e2).message);
+  const c = card(quiz.title); c.append(button("Back", () => show("Quizzes")));
+  qs.forEach((q, n) => {
+    const key = keys.find(k => k.question_id === q.id);
+    const s = line(c, `${n + 1}. ${q.prompt} (${q.points} mark${q.points == 1 ? "" : "s"})`, ...(quiz.published ? [] : [button("Remove", async () => { if (confirm("Remove this question?") && await run(db.from("questions").delete().eq("id", q.id))) refresh(); })]));
+    s.append(el("br"), el("small", `${q.options.join(" / ")}. Answer: ${key ? key.correct : "?"}`));
+  });
+  if (!qs.length) c.append(el("p", "No questions yet."));
+  const set = on => run(db.from("assessments").update({ published: on }).eq("id", id));
+  if (quiz.released) return;
+  if (quiz.published) return c.append(button("Unpublish to edit", async () => { if (await set(false)) refresh(); }));
+  if (qs.length) c.append(button("Publish quiz", async () => { if (confirm("Publish? Students in this class will be able to take it.") && await set(true)) refresh(); }));
+  const f = card("Add a question");
+  form(f, [["prompt", "Question"], ["a", "Choice A"], ["b", "Choice B"], ["c", "Choice C (optional)", null, true], ["d", "Choice D (optional)", null, true],
+    ["correct", "Which is correct?", [["a","A"],["b","B"],["c","C"],["d","D"]]], ["points", "Marks for this question"]], "Add question", v => {
+    const choices = [v.a, v.b, v.c, v.d].filter(Boolean);
+    if (!v[v.correct]) { say("The correct choice is empty."); return false; }
+    if (new Set(choices).size !== choices.length) { say("Two choices are the same."); return false; }
+    return run(db.rpc("add_question", { a: id, question: v.prompt, choices, answer: v[v.correct], worth: Number(v.points) }));
+  });
+}
+async function openMarks(a) {
+  refresh = () => openMarks(a); $("#view").replaceChildren();
+  const [students, { data: marks, error }] = await Promise.all([get("students"), db.from("marks").select("*").eq("assessment_id", a.id)]);
+  if (error) return say(error.message);
+  const c = card(a.title); c.append(button("Back", () => show("Marks")));
+  const editable = a.kind === "exam" && !a.released;
+  if (editable) c.append(el("p", `Marked out of ${a.max_score}.`));
+  students.filter(x => x.class_id === a.class_id).forEach(x => {
+    const got = marks.find(k => k.student_id === x.id);
+    line(c, `${x.full_name}: ${got ? got.score : "no mark"}`);
+    if (editable) form(c, [["score", "Score for " + x.full_name]], "Save", v => run(db.rpc("record_mark", { a: a.id, s: x.id, new_score: Number(v.score) })));
+  });
+}
+
+// ----- Principal: release results to students and parents -----
+tabs.Results = async function () {
+  const [all, classes, subjects] = await Promise.all([get("assessments"), get("classes"), get("subjects")]);
+  const c = card("Release results");
+  c.append(el("small", "Once released, students and parents can see the marks and teachers can no longer change them."));
+  list(c, all.filter(r => !r.released), r => `${r.title} (${name(classes, r.class_id)}, ${name(subjects, r.subject_id)})`,
+    r => run(db.rpc("release_results", { a: r.id })), "Release");
+};
+let current = "Classes", menu = tabs;
 async function show(tab) {
-  current = tab; $("#view").replaceChildren();
+  current = tab; refresh = () => show(tab); $("#view").replaceChildren();
   [...$("#tabs").children].forEach(b => b.setAttribute("aria-current", b.textContent === tab));
-  try { await tabs[tab](); } catch (e) { say("Could not load: " + e.message); }
+  try { await menu[tab](); } catch (e) { say("Could not load: " + e.message); }
 }
 async function start() {
   const { data: { session } } = await db.auth.getSession();
@@ -144,11 +245,13 @@ async function start() {
   if (error) return say(error.message);
   me = data.find(m => m.role === "principal") || data[0];
   if (!me) return say("Your login is not linked to a school yet.");
-  school = me.school_id;
+  school = me.school_id; uid = session.user.id;
   $("#who").textContent = `${me.full_name}, ${me.schools.name}`;
-  if (me.role !== "principal") return say(`Signed in. The ${me.role} portal is coming soon.`);
+  menu = { principal: tabs, teacher: teacherTabs }[me.role];
+  if (!menu) return say(`Signed in. The ${me.role} portal is coming soon.`);
+  current = Object.keys(menu)[0];
   $("#dash").hidden = false;
-  $("#tabs").replaceChildren(...Object.keys(tabs).map(t => el("button", t, { type: "button", onclick: () => { say(); show(t); } })));
+  $("#tabs").replaceChildren(...Object.keys(menu).map(t => el("button", t, { type: "button", onclick: () => { say(); show(t); } })));
   show(current);
 }
 $("#login").onsubmit = async e => {
