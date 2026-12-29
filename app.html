@@ -22,6 +22,24 @@ nav button{background:var(--soft);color:var(--text);border-color:var(--line)}nav
 .row:last-child{border:0}.row button{padding:5px 10px;background:transparent;color:var(--text);border-color:var(--line)}
 #msg{color:#b45309;min-height:1.5em}fieldset{border:0;margin:14px 0}legend{font-weight:700}label{display:flex;gap:10px;align-items:center;padding:9px 0}label input{width:auto}small{color:var(--muted)}
 #login{max-width:380px;margin:40px auto}
+body{background:#f3f6fa}
+.card{background:#fff;box-shadow:0 2px 10px #0b2a4a0d}.card h2{font-size:1.15rem;margin-bottom:8px}
+button{background:#0b2a4a}label.file{display:block;font-size:.9rem;color:var(--muted)}label.file input{width:100%;margin-top:4px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hello{margin-bottom:14px}.hello h1{font-size:1.6rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
+.stats div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.stats div:first-child{background:#0b2a4a;color:#fff}.stats div:first-child small{color:#bfe9e3}
+.stats strong{display:block;font-size:1.45rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:16px}
+.tiles button{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;background:#fff;color:var(--text);border:1px solid var(--line);font-size:.8rem;padding:12px 4px}.tiles svg{color:#0f766e}
+body.in nav button{display:flex;align-items:center;gap:10px}
+@media(min-width:800px){body.in .wrap{max-width:1150px}body.in #dash{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
+  body.in nav{flex-direction:column;background:#0b2a4a;padding:12px;border-radius:16px;position:sticky;top:16px}
+  body.in nav button{width:100%;background:transparent;color:#d7e6f2;border-color:transparent;font-weight:600}body.in nav button[aria-current=true]{background:#14b8a6;color:#06263a}}
+@media(max-width:799px){body.in{padding-bottom:84px}
+  body.in nav{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;flex-wrap:nowrap;overflow-x:auto;background:#fff;border-top:1px solid var(--line);padding:6px 8px;gap:4px}
+  body.in nav button{flex:1 0 auto;min-width:68px;flex-direction:column;gap:2px;font-size:.7rem;padding:6px;background:transparent;border-color:transparent;color:var(--muted)}
+  body.in nav button[aria-current=true]{color:#0f766e;background:#e6f7f5}}
 </style>
 </head>
 <body>
@@ -41,7 +59,8 @@ nav button{background:var(--soft);color:var(--text);border-color:var(--line)}nav
 <script>
 // The publishable key is meant to be public. The database rules decide who can see what.
 // Never put the service_role or secret key in this file.
-const db = supabase.createClient("https://eqyrogiaciyghzupukts.supabase.co", "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4");
+const db = supabase.createClient("https://eqyrogiaciyghzupukts.supabase.co", "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4",
+  { auth: { storage: window.sessionStorage } });
 const $ = s => document.querySelector(s);
 const say = t => { $("#msg").textContent = t || ""; };
 let me, school, uid, refresh;
@@ -55,7 +74,7 @@ async function get(table, cols = "*") {
 }
 async function run(promise) {
   const { error } = await promise;
-  if (error) { say(error.code === "23503" ? "This is still in use, so it cannot be removed or saved." : error.message); return false; }
+  if (error) { say(error.message === "not allowed" || error.code === "42501" ? "Your account is not allowed to do that." : error.code === "23503" ? "This is still in use, so it cannot be removed or saved." : error.message); return false; }
   say("Saved."); return true;
 }
 function card(title) { const c = el("div", null, { className: "card" }); c.append(el("h2", title)); $("#view").append(c); return c; }
@@ -72,7 +91,10 @@ function form(c, fields, button, submit) {
   const f = el("form");
   fields.forEach(([name, ph, options, optional]) => {
     let i;
-    if (options) {
+    if (options === "file") {
+      i = el("input", null, { type: "file", accept: ".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.png,.txt,.mp3,.mp4" });
+      const l = el("label", ph, { className: "file" }); i.name = name; l.append(i); f.append(l); return;
+    } else if (options) {
       i = el("select"); i.append(el("option", ph, { value: "" }));
       options.forEach(([v, t]) => i.append(el("option", t, { value: v })));
     } else i = el(name === "body" ? "textarea" : "input", null, { placeholder: ph });
@@ -82,7 +104,7 @@ function form(c, fields, button, submit) {
   f.onsubmit = async e => {
     e.preventDefault(); b.disabled = true;
     const v = Object.fromEntries(new FormData(f));
-    Object.keys(v).forEach(k => { v[k] = v[k].trim() || null; });
+    Object.keys(v).forEach(k => { v[k] = typeof v[k] === "string" ? v[k].trim() || null : v[k].size ? v[k] : null; });
     if (await submit(v)) refresh();
     b.disabled = false;
   };
@@ -160,14 +182,16 @@ const teacherTabs = {
   async Materials() {
     const [m, all] = await Promise.all([mine(), get("materials")]);
     const c = card("Share a video link or note");
-    form(c, [pairField(m), ["title", "Title"], ["url", "Video or file link, starting https:// (optional)", null, true], ["notes", "Notes (optional)", null, true]], "Share", v => {
-      if (!v.url && !v.notes) { say("Add a link or a note."); return false; }
-      return add("materials", split(v));
+    form(c, [pairField(m), ["title", "Title"], ["file", "File: PDF, Word, PowerPoint, Excel, image, MP3 or MP4, up to 20 MB (optional)", "file", true], ["url", "Video or file link, starting https:// (optional)", null, true], ["notes", "Notes (optional)", null, true]], "Share", v => {
+      const file = v.file; delete v.file;
+      if (!v.url && !v.notes && !file) { say("Add a file, a link or a note."); return false; }
+      return shareMaterial(split(v), file);
     });
     const l = card("Shared materials"), rows = all.filter(m.label);
     if (!rows.length) l.append(el("small", "Nothing here yet."));
     rows.forEach(r => {
-      const s = line(l, `${r.title} (${m.label(r)})`, button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await remove("materials", { id: r.id })) refresh(); }));
+      const s = line(l, `${r.title} (${m.label(r)})`, button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await removeMaterial(r)) refresh(); }));
+      if (r.file_path) s.append(" ", fileButton(r.file_path));
       if (r.url && r.url.startsWith("https://")) s.append(" ", el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
       if (r.notes) s.append(el("br"), el("small", r.notes));
     });
@@ -237,6 +261,33 @@ async function openMarks(a) {
 }
 
 
+
+// ----- Lesson files (private; only the class can download) -----
+async function shareMaterial(row, file) {
+  if (file) {
+    if (file.size > 20 * 1024 * 1024) { say("That file is over 20 MB. Share long videos as a link instead."); return false; }
+    say("Uploading…");
+    const path = `${school}/${row.class_id}/${row.subject_id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_").slice(-80)}`;
+    const { error } = await db.storage.from("materials").upload(path, file);
+    if (error) { say("Upload failed: " + error.message); return false; }
+    row.file_path = path;
+  }
+  const ok = await add("materials", row);
+  if (!ok && row.file_path) await db.storage.from("materials").remove([row.file_path]);
+  return ok;
+}
+async function removeMaterial(r) {
+  if (r.file_path) { const { error } = await db.storage.from("materials").remove([r.file_path]); if (error) { say(error.message); return false; } }
+  return remove("materials", { id: r.id });
+}
+function fileButton(path) {
+  return button("Download file", async () => {
+    const { data, error } = await db.storage.from("materials").createSignedUrl(path, 300, { download: path.split("/").pop().slice(37) });
+    if (error) return say("Could not open the file: " + error.message);
+    location.assign(data.signedUrl);
+  });
+}
+
 // ----- Student portal -----
 let timer;
 async function myRecord() {
@@ -259,6 +310,7 @@ const studentTabs = {
     rows.forEach(r => {
       const s = line(c, `${r.title} (${name(subjects, r.subject_id)})`);
       if (r.url && r.url.startsWith("https://")) s.append(" ", el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
+      if (r.file_path) s.append(" ", fileButton(r.file_path));
       if (r.notes) s.append(el("br"), el("small", r.notes));
     });
   },
@@ -413,14 +465,98 @@ const feeTabs = {
 
 // ----- Principal: release results to students and parents -----
 tabs.Results = async function () {
-  const [all, classes, subjects] = await Promise.all([get("assessments"), get("classes"), get("subjects")]);
-  const c = card("Release results");
-  c.append(el("small", "Once released, students and parents can see the marks and teachers can no longer change them."));
-  list(c, all.filter(r => !r.released && (r.kind !== "quiz" || r.published)), r => `${r.title} (${name(classes, r.class_id)}, ${name(subjects, r.subject_id)})`,
-    r => run(db.rpc("release_results", { a: r.id })), "Release");
+  const [all, classes, subjects, students, { data: marks, error }] = await Promise.all([get("assessments"), get("classes"), get("subjects"), get("students"), db.from("marks").select("*")]);
+  if (error) throw error;
+  const rows = all.filter(r => r.kind !== "quiz" || r.published);
+  if (!rows.length) return card("Results").append(el("small", "No tests or published quizzes yet."));
+  const groups = Map.groupBy ? Map.groupBy(rows, r => r.class_id + "|" + r.subject_id) : rows.reduce((m, r) => m.set(r.class_id + "|" + r.subject_id, [...(m.get(r.class_id + "|" + r.subject_id) || []), r]), new Map());
+  for (const [pair, items] of groups) {
+    const [cls, sub] = pair.split("|"), c = card(`${name(classes, cls)}, ${name(subjects, sub)}`);
+    const total = students.filter(x => x.class_id === cls).length;
+    items.forEach(r => {
+      const n = marks.filter(k => k.assessment_id === r.id).length;
+      line(c, `${r.title}: ${n} of ${total} scored. ${r.released ? "Released" : "Waiting"}`, button(r.released ? "View" : "Review", () => { say(); review(r, `${name(classes, cls)}, ${name(subjects, sub)}`); }));
+    });
+  }
 };
+async function review(a, where) {
+  refresh = () => review(a, where); $("#view").replaceChildren();
+  const [students, { data: marks, error }, { data: qs, error: e2 }] = await Promise.all([get("students"),
+    db.from("marks").select("*").eq("assessment_id", a.id), db.from("questions").select("*").eq("assessment_id", a.id)]);
+  if (error || e2) return say((error || e2).message);
+  const c = card(`${a.title}: ${where}`); c.append(button("Back", () => show("Results")));
+  const outOf = a.kind === "exam" ? Number(a.max_score) : (qs || []).reduce((t, q) => t + Number(q.points), 0);
+  const scores = marks.map(k => Number(k.score));
+  if (scores.length) c.append(el("p", `Average ${(scores.reduce((x, y) => x + y, 0) / scores.length).toFixed(1)}, highest ${Math.max(...scores)}, lowest ${Math.min(...scores)}${outOf ? ", out of " + outOf : ""}.`));
+  const roll = students.filter(x => x.class_id === a.class_id);
+  roll.forEach(x => { const k = marks.find(m => m.student_id === x.id); line(c, x.full_name, el("strong", k ? String(k.score) : "No score")); });
+  if (a.released) return c.append(el("p", "Released to students and parents."));
+  const missing = roll.filter(x => !marks.some(m => m.student_id === x.id)).length;
+  c.append(el("small", "Something wrong? Ask the teacher to correct an exam score before you release."), el("br"));
+  c.append(button("Approve and release", async () => {
+    if (!marks.length) return say("No scores have been entered yet.");
+    if (confirm(`${missing ? missing + " student(s) have no score. " : ""}Release now? This cannot be undone.`) && await run(db.rpc("release_results", { a: a.id }))) { a.released = true; refresh(); }
+  }));
+}
 tabs.Fees = feeTabs.Fees;
 let current = "Classes", menu = tabs;
+// ----- Dashboards -----
+const icons = { Home: "M3 11l9-8 9 8M5 10v10h14V10", Classes: "M3 5h18v12H3zM8 21h8", "My classes": "M3 5h18v12H3zM8 21h8", People: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6",
+  Students: "M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5", Teachers: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", Announcements: "M3 10v4h4l9 5V5l-9 5zM19 9v6",
+  Results: "M4 20V10M10 20V4M16 20v-7M22 20H2", Fees: "M3 6h18v12H3zM3 10h18M7 15h4", Materials: "M4 4h10l6 6v10H4zM14 4v6h6", Lessons: "M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1zM12 6v14",
+  Quizzes: "M4 4h16v16H4zM8 12l3 3 5-6", "Enter marks": "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" };
+function icon(tab) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", icons[tab] || icons.Home); svg.append(path); return svg;
+}
+function go(tab) { say(); show(tab); }
+function welcome(stats) {
+  const hero = el("div", null, { className: "hello" }); hero.append(el("small", "Welcome back"), el("h1", me.full_name)); $("#view").append(hero);
+  const row = el("div", null, { className: "stats" });
+  stats.forEach(([label, value]) => { const b = el("div"); b.append(el("small", label), el("strong", String(value))); row.append(b); });
+  $("#view").append(row);
+  const tiles = el("div", null, { className: "tiles" });
+  Object.keys(menu).filter(t => t !== "Home").forEach(t => { const b = button(t, () => go(t)); b.prepend(icon(t)); tiles.append(b); });
+  $("#view").append(tiles);
+}
+async function news() {
+  const rows = await get("announcements"), c = card("Announcements");
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  list(c, rows.slice(0, 5), r => `${r.title}: ${r.body}`);
+}
+const owed = balances => money(balances.reduce((t, b) => t + Number(b.balance), 0));
+const principalHome = async () => {
+  const [students, members, classes, { balances }] = await Promise.all([get("students"), get("members"), get("classes"), fees()]);
+  welcome([["Students", students.length], ["Teachers", members.filter(m => m.role === "teacher").length], ["Classes", classes.length], ["Fees owing", owed(balances)]]);
+  await news();
+};
+Object.assign(tabs, { Home: principalHome });
+const order = (first, obj) => ({ Home: first, ...Object.fromEntries(Object.entries(obj).filter(([k]) => k !== "Home")) });
+const teacherHome = async () => {
+  const [m, students, all] = await Promise.all([mine(), get("students"), get("materials")]);
+  const ids = new Set([...m.pairs.keys()].map(p => p.split("|")[0]));
+  welcome([["My subjects", m.pairs.size], ["My students", students.filter(x => ids.has(x.class_id)).length], ["Materials shared", all.filter(m.label).length]]);
+  await news();
+};
+const studentHome = async () => {
+  const me_ = await myRecord(), all = await get("materials"), quizzes = await get("assessments");
+  welcome([["Lessons", all.filter(r => r.class_id === me_.class_id).length], ["Quizzes", quizzes.filter(r => r.kind === "quiz" && r.published && r.class_id === me_.class_id).length]]);
+  await news();
+};
+const parentHome = async () => {
+  const [students, { balances }] = await Promise.all([get("students"), fees()]);
+  welcome([["My wards", students.length], ["Total owing", owed(balances)]]);
+  await news();
+};
+const bursarHome = async () => {
+  const [students, { balances, paid }] = await Promise.all([get("students"), fees()]);
+  welcome([["Students", students.length], ["Total owing", owed(balances)], ["Collected", money(paid.reduce((t, p) => t + Number(p.amount), 0))]]);
+  await news();
+};
+function menuFor(role) {
+  return { principal: () => order(principalHome, tabs), teacher: () => order(teacherHome, teacherTabs), student: () => order(studentHome, studentTabs),
+    parent: () => order(parentHome, parentTabs), bursar: () => order(bursarHome, feeTabs) }[role]?.();
+}
 async function show(tab) {
   current = tab; refresh = () => show(tab); clearInterval(timer); $("#view").replaceChildren();
   [...$("#tabs").children].forEach(b => b.setAttribute("aria-current", b.textContent === tab));
@@ -436,11 +572,12 @@ async function start() {
   if (!me) return say("Your login is not linked to a school yet.");
   school = me.school_id; uid = session.user.id;
   $("#who").textContent = `${me.full_name}, ${me.schools.name}`;
-  menu = { principal: tabs, teacher: teacherTabs, student: studentTabs, parent: parentTabs, bursar: feeTabs }[me.role];
+  menu = menuFor(me.role);
   if (!menu) return say(`Signed in. The ${me.role} portal is coming soon.`);
   current = Object.keys(menu)[0];
   $("#dash").hidden = false;
-  $("#tabs").replaceChildren(...Object.keys(menu).map(t => el("button", t, { type: "button", onclick: () => { say(); show(t); } })));
+  $("#tabs").replaceChildren(...Object.keys(menu).map(t => { const b = button(t, () => go(t)); b.prepend(icon(t)); return b; }));
+  document.body.classList.add("in"); $("#who").textContent += ` (${me.role})`;
   show(current);
 }
 $("#login").onsubmit = async e => {
