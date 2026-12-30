@@ -1,4 +1,4 @@
-/* SchoolSync colour themes. No data-theme attribute means the Classic look. */
+/* AcademicSync colour themes. No data-theme attribute means the Classic look. */
 :root[data-theme=nebula]{color-scheme:dark;--navy:#1d4ed8;--teal:#38bdf8;--teal-d:#38bdf8;--bg:#080b16;--soft:#171e31;--text:#f3f5ff;--muted:#9aa6c3;--line:#252d45;--mark1:#e8eefc}
 :root[data-theme=nebula] body{background:radial-gradient(900px 480px at 100% -5%,#1e40af55,transparent 62%),radial-gradient(700px 460px at -10% 100%,#be185d40,transparent 62%),#080b16;background-attachment:fixed}
 :root[data-theme=nebula] :is(.card,.tiles button,.stats div:not(:first-child),#login){background:#121727;border:1px solid #252d45;box-shadow:0 12px 30px #0000001f}
