@@ -86,7 +86,7 @@ input.score{width:96px;text-align:right}
 input[name=full_name],input[name=person]{text-transform:uppercase}input[name=full_name]::placeholder,input[name=person]::placeholder{text-transform:none}
 dialog{margin:auto;width:min(360px,92vw);border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg);color:var(--text)}dialog::backdrop{background:#000a}
 .secret{margin-top:10px;padding:10px;border:2px dashed var(--teal);border-radius:10px;overflow-wrap:anywhere}
-.row select{width:auto;max-width:100%}.row.stack{flex-wrap:wrap}.row.stack>span{flex:1 1 100%}#key,#out{padding:6px 10px!important;font-size:.85rem}meter{width:100%}
+.row select{width:auto;max-width:100%}.row input.pay{width:110px}.row.stack{flex-wrap:wrap}.row.stack>span{flex:1 1 100%}#key,#out{padding:6px 10px!important;font-size:.85rem}meter{width:100%}
 </style>
 <link rel="stylesheet" href="themes.css">
 <script src="theme.js"></script>
@@ -595,11 +595,46 @@ const parentTabs = {
       const mineOwed = balances.filter(b => b.student_id === x.id), c = card(x.full_name);
       c.append(el("p", "Total owing: " + money(mineOwed.reduce((t, b) => t + Number(b.balance), 0))));
       list(c, mineOwed, b => `${b.item}: ${money(b.amount)}, owing ${money(b.balance)}${b.due_on ? ", due " + b.due_on : ""}`);
+      c.querySelectorAll(":scope > .row").forEach((row, i) => { if (Number(mineOwed[i].balance) > 0) payBox(row, mineOwed[i]); });
     }
-    const r = card("Receipts"); r.append(el("p", "Pay at the school office for now. Online payment is coming soon."));
+    const r = card("Receipts"); r.append(el("p", "Pay here by Mobile Money or card, or at the school office."));
     receipts(r, paid, balances, students);
   }
 };
+// ----- Online payment -----
+async function payments_(body) {
+  const { data, error } = await db.functions.invoke("pay", { body });
+  if (!error) return data;
+  let why = error.message; try { why = (await error.context.json()).error || why; } catch {}
+  say(why); return null;
+}
+function payBox(row, b) {
+  const amount = el("input", null, { type: "number", min: "1", max: Number(b.balance), step: "0.01", value: Number(b.balance).toFixed(2), className: "pay" });
+  amount.setAttribute("aria-label", "Amount to pay for " + b.item);
+  const go_ = button("Pay now", async () => {
+    const value = Number(amount.value);
+    if (!(value >= 1 && value <= Number(b.balance))) return say("Enter an amount from GH₵1 up to what is owing.");
+    go_.disabled = true; say("Opening Paystack…");
+    const started = await payments_({ action: "start", invoice: b.id, amount: value });
+    // Only ever leave for Paystack's own checkout page.
+    if (started?.url?.startsWith("https://checkout.paystack.com/") && (!started.test || confirm("Test mode: no real money is taken. Continue?"))) return location.assign(started.url);
+    if (started) say();
+    go_.disabled = false;
+  });
+  row.classList.add("stack"); row.querySelector("span").append(el("br"), el("small", "Amount in GH₵ "), amount, " ", go_);
+}
+// Paystack sends the parent back with the reference in the address.
+async function finishPayment() {
+  const reference = new URLSearchParams(location.search).get("reference");
+  if (!reference || me.role !== "parent") return;
+  say("Checking your payment…");
+  const result = await payments_({ action: "check", reference });
+  if (!result) return;
+  history.replaceState(null, "", location.pathname);
+  await show("Fees");
+  say(result.status === "success" ? `Payment of ${money(result.amount)} received. Thank you.` : "The payment was not completed, so nothing was recorded.");
+}
+
 // ----- Fees: bursar and principal -----
 const feeTabs = {
   async Fees() {
@@ -1098,7 +1133,8 @@ async function start() {
   $("#dash").hidden = false;
   $("#tabs").replaceChildren(...Object.keys(menu).map(t => { const b = button(t, () => go(t)); b.prepend(icon(t)); return b; }));
   document.body.classList.add("in"); $("#who").textContent += ` (${roleName(me.role)})`;
-  show(current);
+  await show(current);
+  await finishPayment();
 }
 $("#login").onsubmit = async e => {
   e.preventDefault(); say("Signing in…");
