@@ -87,6 +87,25 @@ input[name=full_name],input[name=person]{text-transform:uppercase}input[name=ful
 dialog{margin:auto;width:min(360px,92vw);border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg);color:var(--text)}dialog::backdrop{background:#000a}
 .secret{margin-top:10px;padding:10px;border:2px dashed var(--teal);border-radius:10px;overflow-wrap:anywhere}
 .row select{width:auto;max-width:100%}.row input.pay{width:110px}.row.stack{flex-wrap:wrap}.row.stack>span{flex:1 1 100%}#key,#out{padding:6px 10px!important;font-size:.85rem}meter{width:100%}
+.row>.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.acts>button{background:transparent;color:var(--text);border-color:var(--line);padding:7px 12px;font-size:.85rem}.acts select{width:auto;max-width:100%}
+.row.filerow{flex-direction:column;align-items:stretch;gap:8px}.row.filerow>span{flex:none}
+.row:has(>button){flex-wrap:wrap}@media(max-width:799px){.row:has(>button)>span{flex:1 1 100%}}
+.scroll{max-height:380px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;padding:0 6px;margin-top:6px}
+input.find{margin-top:4px}
+details.group{border:1px solid var(--line);border-radius:12px;margin-top:8px}
+details.group>summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:13px 12px;cursor:pointer;font-weight:700;list-style:none}
+details.group>summary::-webkit-details-marker{display:none}
+details.group>summary::before{content:"▸";transition:rotate .2s;color:var(--teal)}details.group[open]>summary::before{rotate:90deg}
+details.group>summary span{flex:1 1 60%;min-width:0;overflow-wrap:anywhere}details.group>summary small{font-weight:400}
+details.group>:not(summary){margin:0 8px 8px}
+.due{border-radius:20px;padding:22px 16px;text-align:center;color:#fff;background:linear-gradient(135deg,#9f1239,#e11d48);box-shadow:0 14px 34px #e11d4840}
+.due.clear{background:linear-gradient(135deg,#14532d,#15803d);box-shadow:0 14px 34px #15803d40}
+.due strong{display:block;font-size:2.7rem;line-height:1.25;overflow-wrap:anywhere}.due span{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.8rem}.due p{margin:2px 0 0;color:#ffffffe0}
+.due button{margin-top:12px;background:#fff!important;color:#111827!important;border-color:#fff!important}
+#view>.due{grid-column:1/-1}
+.figures{border:1px solid var(--line);border-radius:10px;padding:2px 12px}.figures div{display:flex;justify-content:space-between;gap:10px;padding:8px 0}.figures div+div{border-top:1px solid var(--line)}
+.wardline{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.wardline .badge{font-size:.95rem;padding:6px 14px}
 .call{display:inline-block;padding:4px 12px;border:2px solid var(--teal);border-radius:20px;color:var(--text);font-weight:700;font-size:.85rem;text-decoration:none;margin:3px 0}
 </style>
 <link rel="stylesheet" href="themes.css">
@@ -190,7 +209,7 @@ function form(c, fields, button, submit) {
       i = el("select"); i.append(el("option", ph, { value: "" }));
       options.forEach(([v, t]) => i.append(el("option", t, { value: v })));
     } else i = el(name === "body" ? "textarea" : "input", null, { placeholder: ph });
-    i.name = name; i.required = !optional; if (name === "url") i.type = "url"; if (["minutes","max_score","points","score","amount"].includes(name)) { i.type = "number"; i.min = name === "score" ? "0" : name === "amount" ? "0.01" : "1"; i.step = name === "minutes" ? "1" : "any"; } i.setAttribute("aria-label", ph); f.append(i);
+    i.name = name; i.required = !optional; if (name === "url") i.type = "url"; if (["minutes","max_score","points","score","amount"].includes(name)) { i.type = "number"; i.min = name === "score" ? "0" : name === "amount" ? "0.01" : "1"; i.step = name === "minutes" ? "1" : "any"; } i.setAttribute("aria-label", ph); f.append(...(options ? searchable(i) : [i]));
   });
   const b = el("button", button); f.append(b);
   f.onsubmit = async e => {
@@ -216,16 +235,20 @@ const tabs = {
     form(c, [["name", one + " name"]], "Add " + one.toLowerCase(), v => add(t, v));
   } },
   async People() {
-    const rows = await get("members"), c = card("People");
-    list(c, rows, r => `${r.full_name} (${roleName(r.role)})${r.phone ? ", " + localPhone(r.phone) : ""}`); faces(c, rows.map(r => r.full_name));
-    c.querySelectorAll(":scope > .row").forEach((row, i) => {
-      const r = rows[i];
-      row.append(button(r.phone ? "Change phone" : "Add phone", async () => {
+    const rows = await get("members"), c = card("People"), note = el("div");
+    c.append(note);
+    const headings = { principal: "Principal", teacher: "Teachers", bursar: "Accountant / Secretary", student: "Students", parent: "Parents" };
+    folded(c, rows, r => headings[r.role], x => String(x.length), r => {
+      const actions = [button(r.phone ? "Change phone" : "Add phone", async () => {
         const typed = prompt("Phone number for " + r.full_name, r.phone ? localPhone(r.phone) : "");
         if (typed === null) return;
         if (typed.trim() && !phoneNumber(typed)) return say("That phone number does not look right.");
         if (await run(db.rpc("set_phone", { s: school, person: r.user_id, number: typed.trim() }))) refresh();
-      }));
+      })];
+      if (r.role !== "principal") {
+        actions.push(button("New password", () => newPassword(note, r)));
+      }
+      const d = fileRow(c, r.full_name, r.phone ? localPhone(r.phone) : "", ...actions); d.querySelector("span").prepend(avatar(r.full_name)); return d;
     });
     const n = card("Add a person");
     n.append(el("small", "If they have no login yet, one is created with a temporary password."));
@@ -249,8 +272,11 @@ const tabs = {
   },
   async Students() {
     const [rows, classes, members, links] = await Promise.all([get("students"), get("classes"), get("members"), get("guardians")]);
-    const c = card("Students");
-    list(c, rows, r => `${r.full_name}, ${name(classes, r.class_id)}`, r => remove("students", { id: r.id })); faces(c, rows.map(r => r.full_name));
+    const c = card("Students"), cls = x => name(classes, x.class_id);
+    folded(c, rows, cls, x => `${x.length} student(s)`, x => {
+      const d = fileRow(c, x.full_name, "", button("Remove", async () => { if (confirm("Remove " + x.full_name + "?") && await remove("students", { id: x.id })) refresh(); }));
+      d.querySelector("span").prepend(avatar(x.full_name)); return d;
+    });
     const of = role => opts(members.filter(m => m.role === role), m => m.full_name, "user_id");
     form(c, [["full_name", "Student's full name"], ["class_id", "Choose class", opts(classes, x => x.name)], ["user_id", "Student login (optional)", of("student"), true]], "Add student", v => add("students", v));
     const free = rows.filter(r => !r.user_id);
@@ -260,13 +286,15 @@ const tabs = {
         v => run(db.from("students").update({ user_id: v.user_id }).match({ id: v.student, school_id: school })));
     }
     const p = card("Parents and their wards");
-    list(p, links, l => `${name(members, l.parent_id, "user_id")} → ${name(rows, l.student_id)}`, l => remove("guardians", { parent_id: l.parent_id, student_id: l.student_id }), "Unlink");
-    p.querySelectorAll(":scope > .row").forEach((row, i) => {
-      const l = links[i], pickOne = el("select"); pickOne.setAttribute("aria-label", "Relationship of " + name(members, l.parent_id, "user_id"));
+    const ward = l => rows.find(x => x.id === l.student_id);
+    folded(p, links, l => ward(l) ? name(classes, ward(l).class_id) : "?", x => `${x.length} link(s)`, l => {
+      const parent = name(members, l.parent_id, "user_id"), pickOne = el("select"); pickOne.setAttribute("aria-label", "Relationship of " + parent);
       pickOne.append(el("option", "Relationship?", { value: "" }), ...relations.map(r => el("option", r, { value: r }))); pickOne.value = l.relationship || "";
       pickOne.onchange = () => run(db.from("guardians").update({ relationship: pickOne.value || null }).match({ parent_id: l.parent_id, student_id: l.student_id }));
-      row.classList.add("stack"); row.querySelector("span").append(el("br"), pickOne);
-    });
+      return fileRow(p, `${parent} → ${name(rows, l.student_id)}`, "", pickOne, button("Unlink", async () => {
+        if (confirm("Unlink " + parent + "?") && await remove("guardians", { parent_id: l.parent_id, student_id: l.student_id })) refresh();
+      }));
+    }, "Search parent or student");
     form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(rows, x => x.full_name)], ["relationship", "Relationship to the ward", relations.map(r => [r, r])]], "Link parent", v => add("guardians", v));
     await contactsCard();
   },
@@ -283,6 +311,59 @@ const tabs = {
     list(c, rows, r => `${r.title}: ${r.body}`, r => remove("announcements", { id: r.id }));
   }
 };
+
+// ----- Long lists stay compact -----
+const opened = new Set(); // groups left open survive a refresh
+// A named row with its buttons underneath.
+function fileRow(c, title, note, ...actions) {
+  const d = el("div", null, { className: "row filerow" }), s = el("span", title), a = el("div", null, { className: "acts" });
+  if (note) s.append(el("br"), el("small", note));
+  a.append(...actions); d.append(s); if (actions.length) d.append(a); c.append(d); return d;
+}
+function finder(label, run_) {
+  const f = el("input", null, { type: "search", placeholder: label, className: "find" }); f.setAttribute("aria-label", label);
+  f.oninput = () => run_(f.value.trim().toUpperCase()); return f;
+}
+// Items fold away under a heading (usually the class). sum(items) is the short text on the right of the heading.
+function folded(c, items, keyOf, sum, rowOf, label = "Search by name") {
+  if (!items.length) return c.append(el("small", "Nothing here yet."));
+  const map = new Map();
+  items.forEach(x => { const k = keyOf(x); map.set(k, [...(map.get(k) || []), x]); });
+  const card_ = c.querySelector("h2")?.textContent, groups = [];
+  [...map.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).forEach(k => {
+    const d = el("details", null, { className: "group" }), head = el("summary"), body = el("div", null, { className: "scroll" }), id = card_ + "|" + k;
+    head.append(el("span", k), el("small", sum(map.get(k))));
+    const rows = map.get(k).map(x => { const r = rowOf(x); body.append(r); return [r, r.textContent.toUpperCase()]; });
+    d.open = opened.has(id); d.append(head, body);
+    head.onclick = () => setTimeout(() => d.open ? opened.add(id) : opened.delete(id));
+    groups.push({ d, id, rows, key: k.toUpperCase() });
+  });
+  c.append(finder(label, wanted => groups.forEach(g => {
+    let any = false;
+    g.rows.forEach(([r, text]) => { r.hidden = !!wanted && !text.includes(wanted) && !g.key.includes(wanted); any ||= !r.hidden; });
+    g.d.hidden = !any; g.d.open = wanted ? any : opened.has(g.id);
+  })), ...groups.map(g => g.d));
+}
+// Any other card with many rows gets a search box and scrolls on its own.
+function tidy() {
+  $("#view").querySelectorAll(":scope > .card").forEach(c => {
+    const rows = [...c.querySelectorAll(":scope > .row")];
+    if (rows.length <= 6) return;
+    const box = el("div", null, { className: "scroll" }), text = rows.map(r => r.textContent.toUpperCase());
+    const find = finder("Search this list", wanted => rows.forEach((r, i) => r.hidden = !!wanted && !text[i].includes(wanted)));
+    rows[0].before(find, box); box.append(...rows);
+  });
+}
+// Long drop-down lists get a box to type in.
+function searchable(select) {
+  if (select.options.length <= 12) return [select];
+  const all = [...select.options];
+  return [finder("Type to shorten the list below", wanted => {
+    const keep = select.value;
+    select.replaceChildren(...all.filter(o => !o.value || o.textContent.toUpperCase().includes(wanted)));
+    select.value = keep; if (!select.value) select.value = wanted && select.options.length === 2 ? select.options[1].value : "";
+  }), select];
+}
 
 // ----- Teacher portal -----
 function button(text, onclick) { return el("button", text, { type: "button", onclick }); }
@@ -318,10 +399,11 @@ const teacherTabs = {
     const l = card("Shared materials"), rows = all.filter(m.label);
     if (!rows.length) l.append(el("small", "Nothing here yet."));
     rows.forEach(r => {
-      const s = line(l, `${r.title} (${m.label(r)})`, button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await removeMaterial(r)) refresh(); }));
-      if (r.file_path) s.append(" ", fileButton(r.file_path));
-      if (r.url && r.url.startsWith("https://")) s.append(" ", el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
-      if (r.notes) s.append(el("br"), el("small", r.notes));
+      const actions = [];
+      if (r.file_path) actions.push(fileButton(r.file_path));
+      if (r.url && r.url.startsWith("https://")) actions.push(el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
+      actions.push(button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await removeMaterial(r)) refresh(); }));
+      fileRow(l, `${r.title} (${m.label(r)})`, r.notes, ...actions);
     });
   },
   async "Quizzes & exams"() {
@@ -490,10 +572,10 @@ const studentTabs = {
     const c = card("Lessons"), rows = all.filter(r => r.class_id === me.class_id);
     if (!rows.length) c.append(el("small", "Nothing here yet."));
     rows.forEach(r => {
-      const s = line(c, `${r.title} (${name(subjects, r.subject_id)})`);
-      if (r.url && r.url.startsWith("https://")) s.append(" ", el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
-      if (r.file_path) s.append(" ", fileButton(r.file_path));
-      if (r.notes) s.append(el("br"), el("small", r.notes));
+      const actions = [];
+      if (r.url && r.url.startsWith("https://")) actions.push(el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
+      if (r.file_path) actions.push(fileButton(r.file_path));
+      fileRow(c, `${r.title} (${name(subjects, r.subject_id)})`, r.notes, ...actions);
     });
   },
   async Quizzes() {
@@ -585,12 +667,33 @@ async function fees() {
   if (error) throw error;
   return { balances, paid };
 }
-function receipts(c, paid, balances, students) {
+function receipts(c, paid, balances, students, groupOf) {
   const rows = [...paid].sort((a, b) => b.paid_at.localeCompare(a.paid_at));
-  list(c, rows, p => {
-    const i = balances.find(x => x.id === p.invoice_id);
-    return `${p.paid_at.slice(0, 10)}: ${money(p.amount)} for ${i ? i.item : "?"}${i ? ", " + name(students, i.student_id) : ""} (${p.method}, ref ${p.reference})`;
+  const bill = p => balances.find(x => x.id === p.invoice_id), who = p => students.find(x => x.id === bill(p)?.student_id);
+  folded(c, rows, p => who(p) ? groupOf(who(p)) : "Other", x => `${x.length} receipt(s), ${money(x.reduce((t, p) => t + Number(p.amount), 0))}`,
+    p => fileRow(c, `${who(p)?.full_name || "?"}: ${money(p.amount)} for ${bill(p)?.item || "?"}`, `${p.paid_at.slice(0, 10)}, ${p.method}, ref ${p.reference}`),
+    "Search name, fee, date or reference");
+}
+// The amount owing, large enough to see at once.
+function dueBanner(balances, note, ...extra) {
+  const total = balances.reduce((t, b) => t + Number(b.balance), 0), d = el("div", null, { className: total > 0 ? "due" : "due clear" });
+  d.append(el("span", total > 0 ? "Total you owe" : "Nothing owing"), el("strong", money(total)), el("p", total > 0 ? note : "All fees are paid. Thank you."), ...extra);
+  return d;
+}
+// One drop-down per fee (PTA, tuition, canteen…), with the amounts inside.
+function feeItem(student, item, bills, paid) {
+  const sum = f => bills.reduce((t, b) => t + Number(f(b)), 0), owing = sum(b => b.balance), id = `fee|${student.id}|${item}`;
+  const d = el("details", null, { className: "group", open: opened.has(id) }), head = el("summary"), body = el("div");
+  head.append(el("span", item), badge(owing > 0 ? money(owing) + " owing" : "Paid", owing > 0 ? "bad" : "good"));
+  head.onclick = () => setTimeout(() => d.open ? opened.add(id) : opened.delete(id));
+  const figures = el("div", null, { className: "figures" });
+  [["To pay", sum(b => b.amount)], ["Paid", sum(b => b.amount - b.balance)], ["Owing", owing]].forEach(([label, value]) => {
+    const box = el("div"); box.append(el("small", label), el("b", money(value))); figures.append(box);
   });
+  body.append(figures);
+  bills.filter(b => Number(b.balance) > 0).forEach(b => payBox(fileRow(body, `${money(b.balance)} owing${b.due_on ? ", due " + nice(b.due_on) : ""}`), b));
+  paid.filter(p => bills.some(b => b.id === p.invoice_id)).forEach(p => fileRow(body, `Paid ${money(p.amount)} on ${nice(p.paid_at.slice(0, 10))}`, `${p.method}, ref ${p.reference}`));
+  d.append(head, body); return d;
 }
 const parentTabs = {
   async Home() {
@@ -610,14 +713,17 @@ const parentTabs = {
   async Fees() {
     const [students, { balances, paid }] = await Promise.all([get("students"), fees()]);
     if (!students.length) return card("Fees").append(el("small", "No ward is linked to you yet. Ask the school."));
+    const wards = balances.filter(b => students.some(x => x.id === b.student_id));
+    $("#view").append(dueBanner(wards, "Tap a fee below to see the details or to pay."));
     for (const x of students) {
-      const mineOwed = balances.filter(b => b.student_id === x.id), c = card(x.full_name);
-      c.append(el("p", "Total owing: " + money(mineOwed.reduce((t, b) => t + Number(b.balance), 0))));
-      list(c, mineOwed, b => `${b.item}: ${money(b.amount)}, owing ${money(b.balance)}${b.due_on ? ", due " + b.due_on : ""}`);
-      c.querySelectorAll(":scope > .row").forEach((row, i) => { if (Number(mineOwed[i].balance) > 0) payBox(row, mineOwed[i]); });
+      const owedBy = wards.filter(b => b.student_id === x.id), c = card(x.full_name), total = owedBy.reduce((t, b) => t + Number(b.balance), 0);
+      const top = el("div", null, { className: "wardline" });
+      top.append(el("small", "Owing for this ward"), badge(money(total), total > 0 ? "bad" : "good")); c.append(top);
+      if (!owedBy.length) c.append(el("small", "No fees set yet."));
+      [...new Set(owedBy.map(b => b.item))].forEach(item => c.append(feeItem(x, item, owedBy.filter(b => b.item === item), paid)));
     }
     const r = card("Receipts"); r.append(el("p", "Pay here by Mobile Money or card, or at the school office."));
-    receipts(r, paid, balances, students);
+    receipts(r, paid, balances, students, x => x.full_name);
   }
 };
 // ----- Online payment -----
@@ -670,17 +776,24 @@ const feeTabs = {
       const who = students.filter(x => x.class_id === v.class);
       return confirm(`Charge ${who.length} student(s) ${money(v.amount)}?`) && charge(who, v);
     });
-    recording(students, balances, paid);
+    recording(students, classes, balances, paid);
   }
 };
-function recording(students, balances, paid) {
+function recording(students, classes, balances, paid) {
   const owing = balances.filter(b => Number(b.balance) > 0);
   const label = b => `${name(students, b.student_id)}: ${b.item}, owing ${money(b.balance)}`;
   const pay = card("Record a payment");
   form(pay, [["invoice", "Choose what is being paid", opts(owing, label)], ["amount", "Amount received in GH₵"], ["method", "Paid by", [["cash","Cash"],["momo","Mobile Money"],["bank","Bank"],["card","Card"]]], ["reference", "Transaction ID or receipt number (optional)", null, true]], "Record payment",
     v => run(db.rpc("record_payment", { inv: v.invoice, amt: Number(v.amount), how: v.method, ref: v.reference || "R-" + crypto.randomUUID().slice(0, 8).toUpperCase() })));
-  list(card("Owing"), owing, label, b => Number(b.balance) === Number(b.amount) ? run(db.from("invoices").delete().eq("id", b.id)) : (say("Part of this is already paid, so it cannot be removed."), false));
-  receipts(card("Receipts"), paid, balances, students);
+  const who = b => students.find(x => x.id === b.student_id), cls = x => name(classes, x.class_id);
+  const o = card("Owing");
+  folded(o, [...owing].sort((a, b) => (who(a)?.full_name || "").localeCompare(who(b)?.full_name || "")), b => cls(who(b) || {}),
+    x => `${new Set(x.map(b => b.student_id)).size} student(s), ${owed(x)}`,
+    b => fileRow(o, who(b)?.full_name || "?", `${b.item}, owing ${money(b.balance)}`, button("Remove", async () => {
+      if (Number(b.balance) !== Number(b.amount)) return say("Part of this is already paid, so it cannot be removed.");
+      if (confirm(`Remove ${b.item} for ${who(b)?.full_name}?`) && await run(db.from("invoices").delete().eq("id", b.id))) refresh();
+    })));
+  receipts(card("Receipts"), paid, balances, students, cls);
 }
 
 // ----- Principal: release results to students and parents -----
@@ -754,6 +867,18 @@ async function logins(people) {
   if (!error) return data.results;
   let why = error.message; try { why = (await error.context.json()).error || why; } catch {}
   say("Could not create logins: " + why); return null;
+}
+
+// A forgotten password: the principal gets a new temporary one to hand over.
+async function newPassword(note, person) {
+  if (!confirm(`Give ${person.full_name} a new temporary password? The old one stops working.`)) return;
+  say("Making a new password…");
+  const { data, error } = await db.functions.invoke("accounts", { body: { action: "reset", school, person: person.user_id } });
+  if (error) { let why = error.message; try { why = (await error.context.json()).error || why; } catch {} return say(why); }
+  say();
+  const who = [shownLogin(data.login), ...(person.phone && !data.login.endsWith(PHONE) ? [localPhone(person.phone)] : [])].join(" or ");
+  note.replaceChildren(el("p", `${person.full_name} can now sign in with ${who} and the temporary password ${data.password}. Write it down now. It is not shown again.`, { className: "secret" }));
+  note.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
 // ----- Principal: class list upload -----
@@ -894,7 +1019,7 @@ tabs.Files = async function () {
   });
   const sent = card("Files sent");
   if (!rows.length) sent.append(el("small", "Nothing here yet."));
-  rows.forEach(r => line(sent, `${r.title}, to ${r.teacher_id ? name(members, r.teacher_id, "user_id") : "every teacher"}${r.for_students ? ", for students" : ""}`,
+  rows.forEach(r => fileRow(sent, r.title, `To ${r.teacher_id ? name(members, r.teacher_id, "user_id") : "every teacher"}${r.for_students ? ", for students" : ""}`,
     fileButton(r.file_path), button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await removeFile("shared_files", r)) refresh(); })));
 };
 async function removeFile(table, r) {
@@ -907,13 +1032,11 @@ async function fromPrincipal(m) {
   if (!rows.length) return;
   const c = card("From the principal");
   rows.forEach(r => {
-    const s = line(c, r.title, fileButton(r.file_path));
-    s.parentElement.classList.add("stack");
-    if (r.notes) s.append(el("br"), el("small", r.notes));
+    const d = fileRow(c, r.title, r.notes, fileButton(r.file_path)), s = d.querySelector(".acts");
     if (!r.for_students || !m.pairs.size) return;
     const to = el("select"); to.setAttribute("aria-label", "Class and subject for " + r.title);
     [...m.pairs].forEach(([v, t]) => to.append(el("option", t, { value: v })));
-    s.append(el("br"), el("small", "For your students: "), to, " ", button("Share with my class", async () => {
+    s.append(el("small", "For your students:"), to, button("Share with my class", async () => {
       const [class_id, subject_id] = to.value.split("|"), path = `${school}/${class_id}/${subject_id}/${stored(r.file_path.split("/").pop().slice(37))}`;
       say("Sharing…");
       const { error } = await db.storage.from("materials").copy(r.file_path, path);
@@ -934,7 +1057,7 @@ async function contactsCard() {
     const wanted = search.value.trim().toUpperCase(), hits = students.filter(x => x.full_name.toUpperCase().includes(wanted));
     out.replaceChildren();
     if (!hits.length) out.append(el("small", "No student found."));
-    hits.slice(0, 15).forEach(x => {
+    out.className = "scroll"; hits.slice(0, 50).forEach(x => {
       const parents = found.filter(f => f.student_id === x.id), s = line(out, `${x.full_name}, ${name(classes, x.class_id)}`);
       s.parentElement.classList.add("stack");
       if (!parents.length) s.append(el("br"), el("small", "No parent linked yet."));
@@ -944,7 +1067,7 @@ async function contactsCard() {
         else s.append(el("small", f.email || "no phone number yet"));
       });
     });
-    if (hits.length > 15) out.append(el("small", `…and ${hits.length - 15} more. Type a name to find them.`));
+    if (hits.length > 50) out.append(el("small", `…and ${hits.length - 50} more. Type a name to find them.`));
   };
   search.oninput = draw; draw();
 }
@@ -981,12 +1104,12 @@ tabs.Fees = async function () {
   }
   if (members.some(m => m.role === "bursar" && m.active)) return;
   card("Recording payments").append(el("p", "Your school has no accountant or secretary account, so you can record payments here. Add one under People and this moves to them."));
-  recording(students, balances, paid);
+  recording(students, classes, balances, paid);
 };
 let current = "Classes", menu = tabs;
 // Each card takes only its own height, so the next one sits right under it instead of waiting for the tallest neighbour.
 const fit = new ResizeObserver(all => all.forEach(e => e.target.style.gridRowEnd = "span " + (Math.ceil(e.borderBoxSize[0].blockSize) + 16)));
-new MutationObserver(() => [...$("#view").children].forEach(x => fit.observe(x))).observe($("#view"), { childList: true });
+new MutationObserver(() => { tidy(); [...$("#view").children].forEach(x => fit.observe(x)); }).observe($("#view"), { childList: true, subtree: true });
 // ----- Look and feel -----
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function avatar(text) {
@@ -1150,7 +1273,8 @@ const studentHome = async () => {
 };
 const parentHome = async () => {
   const [students, { balances }, links, classes] = await Promise.all([get("students"), fees(), get("guardians"), get("classes")]);
-  welcome([["My wards", students.length], ["Total owing", owed(balances)]]);
+  welcome([]);
+  if (students.length) $("#view > .hello").after(dueBanner(balances, `For ${students.length} ward(s).`, button("See fees", () => go("Fees"))));
   if (students.length) list(card("My wards"), students, x => {
     const how = links.find(l => l.student_id === x.id && l.parent_id === uid)?.relationship;
     return `${x.full_name}, ${name(classes, x.class_id)}${how ? " (you are listed as " + how + ")" : ""}`;
@@ -1202,7 +1326,13 @@ $("#login").onsubmit = async e => {
   const v = new FormData(e.target);
   const typed = v.get("email").trim(), login = typed.includes("@") ? typed : loginFor("", typed);
   if (!login) return say("Enter your email or your phone number.");
-  const { error } = await db.auth.signInWithPassword({ email: login, password: v.get("password") });
+  let { error } = await db.auth.signInWithPassword({ email: login, password: v.get("password") });
+  // The number may belong to an account that was made with an email. Only the server can look that up.
+  if (error && !typed.includes("@") && /invalid login/i.test(error.message)) {
+    const found = await db.functions.invoke("accounts", { body: { action: "phone", phone: phoneNumber(typed), password: v.get("password") } });
+    if (!found.error) ({ error } = await db.auth.setSession(found.data));
+    else if (found.error.context?.status === 429) return say("Too many tries. Wait 15 minutes, then try again.");
+  }
   if (error) return say(/invalid login/i.test(error.message) ? "That email or phone number and password do not match." : error.message);
   e.target.reset(); say(); start();
 };

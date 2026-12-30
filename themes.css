@@ -6,9 +6,9 @@
 :root[data-theme=nebula] :is(.hello,.page){background:linear-gradient(120deg,#101a3a,#1d4ed8 62%,#db2777)}
 :root[data-theme=nebula] :is(.hello,.page) :is(p,small){color:#ffffffd9}
 :root[data-theme=nebula] .stats div:first-child{background:linear-gradient(135deg,#1d4ed8,#db2777)}:root[data-theme=nebula] .stats div:first-child small{color:#ffffffd9}
-:root[data-theme=nebula] button:not(.ghost):not([aria-pressed]):not(.row>button),:root[data-theme=nebula] .btn{background:linear-gradient(100deg,#1d4ed8,#1d4ed8);color:#fff;border-color:transparent}
+:root[data-theme=nebula] button:not(.ghost):not([aria-pressed]):not(.row>button,.acts>button),:root[data-theme=nebula] .btn{background:linear-gradient(100deg,#1d4ed8,#1d4ed8);color:#fff;border-color:transparent}
 :root[data-theme=nebula] :is(.tiles button,#tabs button,.chip button){background:#121727!important;color:var(--text)!important}
-:root[data-theme=nebula] .row>button{color:var(--text);border-color:#252d45}
+:root[data-theme=nebula] :is(.row,.acts)>button{color:var(--text);border-color:#252d45}
 :root[data-theme=nebula] :is(input,select,textarea){background:#171e31;color:var(--text);border-color:#252d45}
 :root[data-theme=nebula] :is(.row:hover,.bars span,.seg button[aria-pressed=false]){background:#171e31}
 :root[data-theme=nebula] .ring circle{stroke:#171e31}:root[data-theme=nebula] .ring circle.fill{stroke:#38bdf8}
@@ -25,9 +25,9 @@
 :root[data-theme=aurora] :is(.hello,.page){background:linear-gradient(120deg,#06201c,#0f766e 62%,#65a30d)}
 :root[data-theme=aurora] :is(.hello,.page) :is(p,small){color:#ffffffd9}
 :root[data-theme=aurora] .stats div:first-child{background:linear-gradient(135deg,#0f766e,#65a30d)}:root[data-theme=aurora] .stats div:first-child small{color:#ffffffd9}
-:root[data-theme=aurora] button:not(.ghost):not([aria-pressed]):not(.row>button),:root[data-theme=aurora] .btn{background:linear-gradient(100deg,#0f766e,#0f766e);color:#fff;border-color:transparent}
+:root[data-theme=aurora] button:not(.ghost):not([aria-pressed]):not(.row>button,.acts>button),:root[data-theme=aurora] .btn{background:linear-gradient(100deg,#0f766e,#0f766e);color:#fff;border-color:transparent}
 :root[data-theme=aurora] :is(.tiles button,#tabs button,.chip button){background:#0c1c1b!important;color:var(--text)!important}
-:root[data-theme=aurora] .row>button{color:var(--text);border-color:#1c3a35}
+:root[data-theme=aurora] :is(.row,.acts)>button{color:var(--text);border-color:#1c3a35}
 :root[data-theme=aurora] :is(input,select,textarea){background:#102523;color:var(--text);border-color:#1c3a35}
 :root[data-theme=aurora] :is(.row:hover,.bars span,.seg button[aria-pressed=false]){background:#102523}
 :root[data-theme=aurora] .ring circle{stroke:#102523}:root[data-theme=aurora] .ring circle.fill{stroke:#2dd4bf}
@@ -44,9 +44,9 @@
 :root[data-theme=royal] :is(.hello,.page){background:linear-gradient(120deg,#1e1b4b,#4f46e5 62%,#a855f7)}
 :root[data-theme=royal] :is(.hello,.page) :is(p,small){color:#ffffffd9}
 :root[data-theme=royal] .stats div:first-child{background:linear-gradient(135deg,#4f46e5,#a855f7)}:root[data-theme=royal] .stats div:first-child small{color:#ffffffd9}
-:root[data-theme=royal] button:not(.ghost):not([aria-pressed]):not(.row>button),:root[data-theme=royal] .btn{background:linear-gradient(100deg,#3730a3,#4f46e5);color:#fff;border-color:transparent}
+:root[data-theme=royal] button:not(.ghost):not([aria-pressed]):not(.row>button,.acts>button),:root[data-theme=royal] .btn{background:linear-gradient(100deg,#3730a3,#4f46e5);color:#fff;border-color:transparent}
 :root[data-theme=royal] :is(.tiles button,#tabs button,.chip button){background:#ffffff!important;color:var(--text)!important}
-:root[data-theme=royal] .row>button{color:var(--text);border-color:#e3e0fa}
+:root[data-theme=royal] :is(.row,.acts)>button{color:var(--text);border-color:#e3e0fa}
 :root[data-theme=royal] :is(input,select,textarea){background:#efedff;color:var(--text);border-color:#e3e0fa}
 :root[data-theme=royal] :is(.row:hover,.bars span,.seg button[aria-pressed=false]){background:#efedff}
 :root[data-theme=royal] .ring circle{stroke:#efedff}:root[data-theme=royal] .ring circle.fill{stroke:#7c3aed}
@@ -63,9 +63,9 @@
 :root[data-theme=ember] :is(.hello,.page){background:linear-gradient(120deg,#431407,#c2410c 62%,#f59e0b)}
 :root[data-theme=ember] :is(.hello,.page) :is(p,small){color:#ffffffd9}
 :root[data-theme=ember] .stats div:first-child{background:linear-gradient(135deg,#c2410c,#f59e0b)}:root[data-theme=ember] .stats div:first-child small{color:#ffffffd9}
-:root[data-theme=ember] button:not(.ghost):not([aria-pressed]):not(.row>button),:root[data-theme=ember] .btn{background:linear-gradient(100deg,#9a3412,#c2410c);color:#fff;border-color:transparent}
+:root[data-theme=ember] button:not(.ghost):not([aria-pressed]):not(.row>button,.acts>button),:root[data-theme=ember] .btn{background:linear-gradient(100deg,#9a3412,#c2410c);color:#fff;border-color:transparent}
 :root[data-theme=ember] :is(.tiles button,#tabs button,.chip button){background:#ffffff!important;color:var(--text)!important}
-:root[data-theme=ember] .row>button{color:var(--text);border-color:#f4e1d0}
+:root[data-theme=ember] :is(.row,.acts)>button{color:var(--text);border-color:#f4e1d0}
 :root[data-theme=ember] :is(input,select,textarea){background:#fff0e1;color:var(--text);border-color:#f4e1d0}
 :root[data-theme=ember] :is(.row:hover,.bars span,.seg button[aria-pressed=false]){background:#fff0e1}
 :root[data-theme=ember] .ring circle{stroke:#fff0e1}:root[data-theme=ember] .ring circle.fill{stroke:#ea580c}
