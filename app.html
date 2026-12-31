@@ -149,10 +149,27 @@ let me, school, uid, refresh;
 
 // Text is always set with textContent, so names typed by users can never run as code.
 function el(tag, text, attrs = {}) { const e = document.createElement(tag); if (text != null) e.textContent = text; Object.assign(e, attrs); return e; }
+// The screen belongs to one account. If the browser is now signed in as somebody else, start again.
+async function sameAccount() {
+  const { data: { session } } = await db.auth.getSession();
+  if (session?.user.id === uid) return true;
+  location.reload(); return new Promise(() => {});
+}
+// Parents and students are only ever shown their own, even if the server sends more.
+async function own(table, rows) {
+  if (me.role !== "parent" && me.role !== "student") return rows;
+  if (table === "students" && me.role === "student") return rows.filter(x => x.user_id === uid);
+  if (table === "guardians") return rows.filter(x => x.parent_id === uid);
+  if (!["students", "balances", "payments"].includes(table)) return rows;
+  if (table === "payments") { const bills = new Set((await get("balances")).map(b => b.id)); return rows.filter(x => bills.has(x.invoice_id)); }
+  const ids = new Set((me.role === "parent" ? (await get("guardians")).map(x => x.student_id) : (await get("students")).map(x => x.id)));
+  return rows.filter(x => ids.has(table === "students" ? x.id : x.student_id));
+}
 async function get(table, cols = "*") {
+  await sameAccount();
   const { data, error } = await db.from(table).select(cols).eq("school_id", school);
   if (error) throw error;
-  return data;
+  return own(table, data);
 }
 async function run(promise) {
   const { error } = await promise;
@@ -687,8 +704,7 @@ async function takeQuiz(quiz) {
 // ----- Parent portal -----
 const money = n => "GH₵" + Number(n).toFixed(2);
 async function fees() {
-  const [balances, { data: paid, error }] = await Promise.all([get("balances"), db.from("payments").select("*").eq("school_id", school)]);
-  if (error) throw error;
+  const [balances, paid] = await Promise.all([get("balances"), get("payments")]);
   return { balances, paid };
 }
 function receipts(c, paid, balances, students, groupOf) {
