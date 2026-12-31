@@ -238,7 +238,7 @@ const tabs = {
     const rows = await get("members"), c = card("People"), note = el("div");
     c.append(note);
     const headings = { principal: "Principal", teacher: "Teachers", bursar: "Accountant / Secretary", student: "Students", parent: "Parents" };
-    folded(c, rows, r => headings[r.role], x => String(x.length), r => {
+    folded(c, rows, r => r.active === false ? "Access removed" : headings[r.role], x => String(x.length), r => {
       const actions = [button(r.phone ? "Change phone" : "Add phone", async () => {
         const typed = prompt("Phone number for " + r.full_name, r.phone ? localPhone(r.phone) : "");
         if (typed === null) return;
@@ -246,7 +246,12 @@ const tabs = {
         if (await run(db.rpc("set_phone", { s: school, person: r.user_id, number: typed.trim() }))) refresh();
       })];
       if (r.role !== "principal") {
-        actions.push(button("New password", () => newPassword(note, r)));
+        const off = r.active === false;
+        if (!off) actions.push(button("New password", () => newPassword(note, r)));
+        actions.push(button(off ? "Give access back" : "Remove access", async () => {
+          if (!confirm(off ? `Let ${r.full_name} use the school portal again?` : `Remove access for ${r.full_name}? They will no longer see anything of this school. Their records are kept, and you can give access back.`)) return;
+          if (await run(db.rpc("set_access", { s: school, person: r.user_id, allowed: off }))) refresh();
+        }));
       }
       const d = fileRow(c, r.full_name, r.phone ? localPhone(r.phone) : "", ...actions); d.querySelector("span").prepend(avatar(r.full_name)); return d;
     });
@@ -277,7 +282,7 @@ const tabs = {
       const d = fileRow(c, x.full_name, "", button("Remove", async () => { if (confirm("Remove " + x.full_name + "?") && await remove("students", { id: x.id })) refresh(); }));
       d.querySelector("span").prepend(avatar(x.full_name)); return d;
     });
-    const of = role => opts(members.filter(m => m.role === role), m => m.full_name, "user_id");
+    const of = role => opts(members.filter(m => m.role === role && m.active !== false), m => m.full_name, "user_id");
     form(c, [["full_name", "Student's full name"], ["class_id", "Choose class", opts(classes, x => x.name)], ["user_id", "Student login (optional)", of("student"), true]], "Add student", v => add("students", v));
     const free = rows.filter(r => !r.user_id);
     if (free.length && of("student").length) {
@@ -302,7 +307,7 @@ const tabs = {
     const [rows, classes, subjects, members] = await Promise.all([get("teacher_assignments"), get("classes"), get("subjects"), get("members")]);
     const c = card("Who teaches what");
     list(c, rows, r => `${name(members, r.teacher_id, "user_id")}: ${name(subjects, r.subject_id)}, ${name(classes, r.class_id)}${r.ends_on ? " (until " + r.ends_on + ")" : ""}`, r => remove("teacher_assignments", { id: r.id }));
-    form(c, [["teacher_id", "Choose teacher", opts(members.filter(m => m.role === "teacher"), m => m.full_name, "user_id")], ["class_id", "Choose class", opts(classes, x => x.name)], ["subject_id", "Choose subject", opts(subjects, x => x.name)]], "Assign", v => add("teacher_assignments", v));
+    form(c, [["teacher_id", "Choose teacher", opts(members.filter(m => m.role === "teacher" && m.active !== false), m => m.full_name, "user_id")], ["class_id", "Choose class", opts(classes, x => x.name)], ["subject_id", "Choose subject", opts(subjects, x => x.name)]], "Assign", v => add("teacher_assignments", v));
   },
   async Announcements() {
     const rows = await get("announcements"), c = card("Announcements");
@@ -354,6 +359,14 @@ function tidy() {
     rows[0].before(find, box); box.append(...rows);
   });
 }
+// Puts a card's rows in their own scrolling box, however few they look on a wide screen.
+function boxed(c, label = "Search this list") {
+  const rows = [...c.querySelectorAll(":scope > .row")];
+  if (rows.length < 3) return;
+  const box = el("div", null, { className: "scroll" }), text = rows.map(r => r.textContent.toUpperCase());
+  rows[0].before(finder(label, wanted => rows.forEach((r, i) => r.hidden = !!wanted && !text[i].includes(wanted))), box);
+  box.append(...rows);
+}
 // Long drop-down lists get a box to type in.
 function searchable(select) {
   if (select.options.length <= 12) return [select];
@@ -383,7 +396,9 @@ const teacherTabs = {
   async "My classes"() {
     const [m, students] = await Promise.all([mine(), get("students")]);
     if (!m.pairs.size) return card("My classes").append(el("small", "You have not been assigned a class yet. Ask your principal."));
-    for (const [pair, label] of m.pairs) { const c = card(label), roll = students.filter(x => x.class_id === pair.split("|")[0]); list(c, roll, x => x.full_name); faces(c, roll.map(x => x.full_name)); }
+    const c = card("My classes"), roll = [...m.pairs].flatMap(([pair, label]) => students.filter(x => x.class_id === pair.split("|")[0])
+      .map(x => ({ label, name: x.full_name }))).sort((a, b) => a.name.localeCompare(b.name));
+    folded(c, roll, x => x.label, x => `${x.length} student(s)`, x => { const s = line(c, x.name); s.prepend(avatar(x.name)); return s.parentElement; });
     await contactsCard();
   },
   async Materials() {
@@ -397,14 +412,13 @@ const teacherTabs = {
       return shareAll(split(v), files);
     });
     const l = card("Shared materials"), rows = all.filter(m.label);
-    if (!rows.length) l.append(el("small", "Nothing here yet."));
-    rows.forEach(r => {
+    folded(l, rows, m.label, x => `${x.length} item(s)`, r => {
       const actions = [];
       if (r.file_path) actions.push(fileButton(r.file_path));
       if (r.url && r.url.startsWith("https://")) actions.push(el("a", "Open link", { href: r.url, target: "_blank", rel: "noopener noreferrer" }));
       actions.push(button("Remove", async () => { if (confirm("Remove " + r.title + "?") && await removeMaterial(r)) refresh(); }));
-      fileRow(l, `${r.title} (${m.label(r)})`, r.notes, ...actions);
-    });
+      return fileRow(l, r.title, r.notes, ...actions);
+    }, "Search this list");
   },
   async "Quizzes & exams"() {
     const [m, all] = await Promise.all([mine(), get("assessments")]);
@@ -417,25 +431,23 @@ const teacherTabs = {
     const x = card("New paper exam or test"); x.append(el("small", "Written on paper. Set it up here, then type the scores under Enter marks."));
     form(x, [pairField(m), ["title", "Title, e.g. Mid-term test"], ["max_score", "Marked out of"]], "Create exam", v => add("assessments", { ...split(v), kind: "exam" }));
     const p = card("My paper exams and tests"), papers = all.filter(r => r.kind === "exam" && m.label(r));
-    if (!papers.length) p.append(el("small", "Nothing here yet."));
-    papers.forEach(r => {
+    folded(p, papers, m.label, x => `${x.length} exam(s)`, r => {
       const actions = r.released ? [badge("Released", "good")] : [button("Enter marks", () => { say(); openMarks(r); }), button("Remove", async () => {
         if (confirm("Remove " + r.title + "? This only works before marks are entered.") && await remove("assessments", { id: r.id })) refresh();
       })];
-      line(p, `${r.title} (${m.label(r)}), out of ${r.max_score}`, ...actions);
-    });
+      return line(p, `${r.title}, out of ${r.max_score}`, ...actions).parentElement;
+    }, "Search by title");
     const l = card("My online quizzes"), rows = all.filter(r => r.kind === "quiz" && m.label(r));
-    if (!rows.length) l.append(el("small", "Nothing here yet."));
-    rows.forEach(r => line(l, `${r.title} (${m.label(r)}): ${r.published ? "Published" : "Not published yet"}`, button(r.published ? "View" : "Add questions / Publish", () => { say(); openQuiz(r.id); })));
+    folded(l, rows, m.label, x => `${x.length} quiz(zes)`, r => line(l, `${r.title}: ${r.published ? "Published" : "Not published yet"}`, button(r.published ? "View" : "Add questions / Publish", () => { say(); openQuiz(r.id); })).parentElement, "Search by title");
   },
   async "Enter marks"() {
     const [m, all] = await Promise.all([mine(), get("assessments")]);
     const l = card("Paper exams and tests"), rows = all.filter(r => r.kind === "exam" && m.label(r));
     if (!rows.length) l.append(el("small", "Create an exam under Quizzes & exams first."), el("br"), button("Go to Quizzes & exams", () => go("Quizzes & exams")));
-    rows.forEach(r => line(l, `${r.title} (${m.label(r)})`, badge(r.released ? "Released" : "Open", r.released ? "good" : "wait"), button(r.released ? "View" : "Enter marks", () => { say(); openMarks(r); })));
+    else folded(l, rows, m.label, x => `${x.length} exam(s)`, r => line(l, r.title, badge(r.released ? "Released" : "Open", r.released ? "good" : "wait"), button(r.released ? "View" : "Enter marks", () => { say(); openMarks(r); })).parentElement, "Search by title");
     const q = card("Quiz scores (marked automatically)"), quizzes = all.filter(r => r.kind === "quiz" && r.published && m.label(r));
     if (!quizzes.length) q.append(el("small", "No published quizzes yet."));
-    quizzes.forEach(r => line(q, `${r.title} (${m.label(r)})`, button("View scores", () => { say(); openMarks(r); })));
+    else folded(q, quizzes, m.label, x => `${x.length} quiz(zes)`, r => line(q, r.title, button("View scores", () => { say(); openMarks(r); })).parentElement, "Search by title");
   }
 };
 async function openQuiz(id) {
@@ -471,7 +483,7 @@ async function openMarks(a) {
   refresh = () => openMarks(a); $("#view").replaceChildren();
   const [students, { data: marks, error }] = await Promise.all([get("students"), db.from("marks").select("*").eq("assessment_id", a.id)]);
   if (error) return say(error.message);
-  const c = card(a.title); c.append(button("Back", () => show("Enter marks")));
+  const c = card(`${a.title}: ${(await mine()).label(a) || ""}`); c.append(button("Back", () => show("Enter marks")));
   const editable = a.kind === "exam" && !a.released, inputs = [];
   if (editable) c.append(el("p", `Marked out of ${a.max_score}. Fill in the scores, then save once.`));
   students.filter(x => x.class_id === a.class_id).forEach(x => {
@@ -483,6 +495,7 @@ async function openMarks(a) {
     }
     line(c, x.full_name, end).prepend(avatar(x.full_name));
   });
+  boxed(c, "Search by name");
   if (editable) c.append(button("Save all marks", async () => {
     const changed = inputs.filter(([, i, got]) => i.value !== "" && (!got || Number(i.value) !== Number(got.score)));
     const wrong = changed.find(([, i]) => !i.checkValidity());
@@ -776,9 +789,79 @@ const feeTabs = {
       const who = students.filter(x => x.class_id === v.class);
       return confirm(`Charge ${who.length} student(s) ${money(v.amount)}?`) && charge(who, v);
     });
+    paymentSheet(students, classes, balances);
     recording(students, classes, balances, paid);
   }
 };
+// Teachers collect on a downloaded sheet; uploading it records every filled row.
+const sheetColumns = ["Sheet code (do not change)", "Class", "Student", "Fee", "Owing", "Amount paid", "Paid by (cash, momo, bank or card)", "Receipt number"];
+function paymentRows(rows, balances) {
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase()), at = [0, 5, 6, 7].map(i => head.indexOf(sheetColumns[i].toLowerCase()));
+  if (at[0] < 0 || at[1] < 0) throw new Error("this is not a payment sheet downloaded from here");
+  const ways = { "": "cash", cash: "cash", momo: "momo", "mobile money": "momo", bank: "bank", card: "card" }, left = new Map(), used = new Set(), good = [], bad = [];
+  rows.forEach((r, n) => {
+    const [code, typed, way, receipt] = at.map(i => (i < 0 ? "" : String(r[i] ?? "").trim()));
+    if (!typed) return;
+    const [sheet, id] = code.split(":"), bill = balances.find(b => b.id === id), amount = Number(typed.replace(/gh[₵sc]?|₵|,|\s/gi, ""));
+    const no = why => bad.push(`Row ${n + 2}: ${why}`);
+    if (!sheet || !bill) return no("the sheet code is missing or was changed");
+    if (!(amount > 0) || Math.round(amount * 100) / 100 !== amount) return no(`"${typed}" is not an amount`);
+    const method = ways[way.toLowerCase()];
+    if (!method) return no(`"${way}" is not cash, momo, bank or card`);
+    if (used.has(code)) return no("this line appears twice in the file");
+    const owing = left.get(id) ?? Number(bill.balance);
+    if (amount > owing) return no(`${money(amount)} is more than the ${money(owing)} owing (it may be recorded already)`);
+    if (receipt && used.has("r:" + receipt)) return no(`receipt number ${receipt} is used twice in the file`);
+    used.add(code); used.add("r:" + receipt); left.set(id, owing - amount);
+    good.push({ bill, amount, method, key: code, ref: receipt || `SHEET-${sheet.slice(0, 8)}-${id.slice(0, 8)}-${id.slice(-4)}`.toUpperCase() });
+  });
+  return { good, bad };
+}
+function paymentSheet(students, classes, balances) {
+  const c = card("Collect payments with a sheet");
+  c.append(el("small", "1. Download the sheet and give it to the teacher. 2. They fill in Amount paid for each student who pays. 3. Upload it here."));
+  const which = el("select"); which.setAttribute("aria-label", "Class for the sheet");
+  which.append(el("option", "Every class", { value: "" }), ...classes.map(k => el("option", k.name, { value: k.id })));
+  c.append(which, button("Download the sheet", () => {
+    const sheet = crypto.randomUUID().slice(0, 8), who = id => students.find(x => x.id === id);
+    const rows = balances.filter(b => Number(b.balance) > 0 && who(b.student_id) && (!which.value || who(b.student_id).class_id === which.value))
+      .map(b => [`${sheet}:${b.id}`, name(classes, who(b.student_id).class_id), who(b.student_id).full_name, b.item, Number(b.balance).toFixed(2), "", "", ""])
+      .sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }) || a[2].localeCompare(b[2]) || a[3].localeCompare(b[3]));
+    if (!rows.length) return say("Nobody there owes anything.");
+    download(`payments ${which.value ? name(classes, which.value) : "all classes"}.csv`, [sheetColumns, ...rows]);
+  }));
+  const pickFile = el("input", null, { type: "file", accept: ".csv,.xlsx" }), out = el("div");
+  pickFile.setAttribute("aria-label", "Filled payment sheet"); c.append(el("p", "Upload a filled sheet:"), pickFile, out);
+  pickFile.onchange = async () => {
+    out.replaceChildren();
+    const file = pickFile.files[0]; if (!file) return;
+    let found;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("the file is over 2 MB");
+      found = paymentRows(/\.xlsx$/i.test(file.name) ? await xlsxRows(await file.arrayBuffer()) : csvRows((await file.text()).replace(/^\ufeff/, "")), balances);
+    } catch (e) { return say("Could not read the sheet: " + e.message); }
+    const { good, bad } = found, label = x => `${name(students, x.bill.student_id)}: ${x.bill.item}, ${money(x.amount)}, ${x.method}`;
+    const total = money(good.reduce((t, x) => t + x.amount, 0)), box = el("div", null, { className: "scroll" });
+    out.append(el("p", good.length ? `${good.length} payment(s), ${total} in total. Check them against the cash received:` : "There are no payments to record in this file."));
+    good.forEach(x => box.append(el("div", label(x), { className: "row" })));
+    bad.forEach(t => box.append(el("div", "Skipped. " + t, { className: "row" })));
+    if (good.length || bad.length) out.append(box);
+    if (!good.length) return;
+    const go_ = button(`Record ${good.length} payment(s)`, async () => {
+      go_.disabled = pickFile.disabled = true;
+      let added = 0, before = 0; const failed = [];
+      for (const [n, x] of good.entries()) {
+        say(`Recording: ${n + 1} of ${good.length}…`);
+        const { data, error } = await db.rpc("record_sheet_payment", { inv: x.bill.id, amt: x.amount, how: x.method, ref: x.ref, key: x.key });
+        if (error) failed.push(`${label(x)}: ${error.message}`); else if (data === "done") before++; else added++;
+      }
+      const summary = `${added} payment(s) recorded${before ? `, ${before} already recorded from this sheet` : ""}${failed.length ? `, ${failed.length} not recorded` : ""}.`;
+      if (failed.length) { say(summary); out.replaceChildren(el("p", summary), ...failed.map(t => el("div", t, { className: "row" }))); }
+      else { await refresh(); say(summary); }
+    });
+    out.append(go_);
+  };
+}
 function recording(students, classes, balances, paid) {
   const owing = balances.filter(b => Number(b.balance) > 0);
   const label = b => `${name(students, b.student_id)}: ${b.item}, owing ${money(b.balance)}`;
@@ -843,7 +926,7 @@ async function review(a, where) {
     if (confirm(`${missing ? missing + " student(s) have no score. " : ""}Release now? This cannot be undone.`) && await run(db.rpc("release_results", { a: a.id }))) { a.released = true; refresh(); }
   }));
 }
-const roleName = r => r === "bursar" ? "accountant / secretary" : r;
+const roleName = r => r === "bursar" ? "Accountant / Secretary" : r.charAt(0).toUpperCase() + r.slice(1);
 // People without email sign in with their number. Behind the scenes it becomes an address that can never receive mail.
 const PHONE = "@phone.invalid";
 function phoneNumber(t) {
@@ -1003,7 +1086,7 @@ async function officeFiles() {
 }
 tabs.Files = async function () {
   const [members, rows] = await Promise.all([get("members"), officeFiles()]);
-  const teachers = members.filter(m => m.role === "teacher"), c = card("Send a file to teachers");
+  const teachers = members.filter(m => m.role === "teacher" && m.active !== false), c = card("Send a file to teachers");
   form(c, [["to", "To: every teacher", opts(teachers, m => m.full_name, "user_id"), true], ["use", "What is it for?", [["own", "For the teachers themselves"], ["students", "For teachers to give to students"]]],
     ["title", "Title (optional)", null, true], ["notes", "Note to the teachers (optional)", null, true], ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 20 MB each", "file"]], "Send", async v => {
     if (!v.files.length) { say("Add a file."); return false; }
@@ -1045,31 +1128,25 @@ async function fromPrincipal(m) {
       else await db.storage.from("materials").remove([path]);
     }));
   });
+  boxed(c);
 }
 
 // ----- Who to call -----
 async function contactsCard() {
   const [students, classes, { data: found, error }] = await Promise.all([get("students"), get("classes"), db.rpc("student_contacts", { s: school })]);
   if (error) throw error;
-  const c = card("Parent contacts"), search = el("input", null, { type: "search", placeholder: "Type a student's name" }), out = el("div");
-  search.setAttribute("aria-label", "Search students"); c.append(search, out);
-  const draw = () => {
-    const wanted = search.value.trim().toUpperCase(), hits = students.filter(x => x.full_name.toUpperCase().includes(wanted));
-    out.replaceChildren();
-    if (!hits.length) out.append(el("small", "No student found."));
-    out.className = "scroll"; hits.slice(0, 50).forEach(x => {
-      const parents = found.filter(f => f.student_id === x.id), s = line(out, `${x.full_name}, ${name(classes, x.class_id)}`);
-      s.parentElement.classList.add("stack");
-      if (!parents.length) s.append(el("br"), el("small", "No parent linked yet."));
-      parents.forEach(f => {
-        s.append(el("br"), el("small", `${f.parent_name}${f.relationship ? " (" + f.relationship + ")" : ""} `));
-        if (f.phone) s.append(el("a", "Call " + localPhone(f.phone), { href: "tel:" + f.phone, className: "call" }));
-        else s.append(el("small", f.email || "no phone number yet"));
-      });
+  const c = card("Parent contacts");
+  folded(c, [...students].sort((a, b) => a.full_name.localeCompare(b.full_name)), x => name(classes, x.class_id), x => `${x.length} student(s)`, x => {
+    const parents = found.filter(f => f.student_id === x.id), s = line(c, x.full_name);
+    s.parentElement.classList.add("stack");
+    if (!parents.length) s.append(el("br"), el("small", "No parent linked yet."));
+    parents.forEach(f => {
+      s.append(el("br"), el("small", `${f.parent_name}${f.relationship ? " (" + f.relationship + ")" : ""} `));
+      if (f.phone) s.append(el("a", "Call " + localPhone(f.phone), { href: "tel:" + f.phone, className: "call" }));
+      else s.append(el("small", f.email || "no phone number yet"));
     });
-    if (hits.length > 50) out.append(el("small", `…and ${hits.length - 50} more. Type a name to find them.`));
-  };
-  search.oninput = draw; draw();
+    return s.parentElement;
+  }, "Type a student or parent name");
 }
 
 // ----- Principal: set the fees and follow the payments -----
@@ -1102,6 +1179,7 @@ tabs.Fees = async function () {
       if (rows.length) track(byClass, k.name, rows);
     });
   }
+  paymentSheet(students, classes, balances);
   if (members.some(m => m.role === "bursar" && m.active)) return;
   card("Recording payments").append(el("p", "Your school has no accountant or secretary account, so you can record payments here. Add one under People and this moves to them."));
   recording(students, classes, balances, paid);
