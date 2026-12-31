@@ -140,8 +140,12 @@ details.group>:not(summary){margin:0 8px 8px}
 // Never put the service_role or secret key in this file.
 const SITE = "https://eqyrogiaciyghzupukts.supabase.co", KEY = "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4";
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const db = supabase.createClient(SITE, KEY,
-  { auth: { storage: installed ? window.localStorage : window.sessionStorage } });
+const store = installed ? window.localStorage : window.sessionStorage;
+// A reset link signs the person in, so nothing is shown until they choose a new password.
+// Noted before the client reads the link, and kept so that reloading does not skip it.
+if (/[#&]type=recovery(&|$)/.test(location.hash)) store.setItem("recovering", "1");
+const badLink = /[#&]error_code=/.test(location.hash);
+const db = supabase.createClient(SITE, KEY, { auth: { storage: store } });
 const $ = s => document.querySelector(s);
 let toast;
 const say = t => { clearTimeout(toast); $("#msg").textContent = t || ""; if (t && !t.endsWith("…")) toast = setTimeout(() => say(), t === "Saved." ? 2500 : 6000); };
@@ -1408,7 +1412,8 @@ async function show(tab) {
 async function start() {
   const { data: { session } } = await db.auth.getSession();
   $("#login").hidden = !!session; $("#out").hidden = !session; $("#dash").hidden = true;
-  if (!session) return;
+  if (!session) { store.removeItem("recovering"); if (badLink) say("That reset link has expired or was already used. Tap Forgot your password? to get a new one."); return; }
+  if (store.getItem("recovering")) return mustChoose();
   const { data, error } = await db.from("members").select("school_id,role,full_name,schools(name)").eq("user_id", session.user.id).eq("active", true);
   if (error) return say(error.message);
   me = data.find(m => m.role === "principal") || data[0];
@@ -1439,31 +1444,40 @@ $("#login").onsubmit = async e => {
     else if (found.error.context?.status === 429) return say("Too many tries. Wait 15 minutes, then try again.");
   }
   if (error) return say(/invalid login/i.test(error.message) ? "That email or phone number and password do not match." : error.message);
-  e.target.reset(); say(); start();
+  store.removeItem("recovering"); e.target.reset(); say(); start();
 };
+// After a reset link the only choices are a new password or signing out.
+function mustChoose() {
+  $("#pwwhy").textContent = "Choose a new password, at least 8 characters.";
+  $("#pwclose").textContent = "Cancel and sign out";
+  if (!$("#pw").open) $("#pw").showModal();
+}
+$("#pw").addEventListener("close", () => { if (store.getItem("recovering")) mustChoose(); });
 $("#key").onclick = () => { $("#pwform").reset(); $("#pwmsg").textContent = ""; $("#pw").showModal(); };
-$("#pwclose").onclick = () => $("#pw").close();
+$("#pwclose").onclick = () => store.getItem("recovering") ? $("#out").onclick() : $("#pw").close();
 $("#pwform").onsubmit = async e => {
   e.preventDefault();
   const v = new FormData(e.target);
   if (v.get("one") !== v.get("two")) return $("#pwmsg").textContent = "The two passwords are not the same.";
   const { error } = await db.auth.updateUser({ password: v.get("one"), data: { must_change: false } });
   if (error) return $("#pwmsg").textContent = error.message;
+  const reset = store.getItem("recovering");
+  store.removeItem("recovering");
   $("#pw").close(); say("Password changed.");
+  if (reset) { $("#pwclose").textContent = "Not now"; await start(); }
 };
 // Signing out here leaves the same person's other devices signed in.
-$("#out").onclick = async () => { await db.auth.signOut({ scope: "local" }); location.reload(); };
+$("#out").onclick = async () => { await db.auth.signOut({ scope: "local" }); store.removeItem("recovering"); location.reload(); };
 $("#forgot").onclick = async () => {
   const email = $("#login [name=email]").value.trim();
   if (!email.includes("@")) return say("Type your email above first. If you sign in with a phone number, ask your school administrator.");
   say("Sending…");
   const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/app.html" });
-  say(error ? "The email could not be sent. Ask your school administrator, or try again later." : "If that email has an account, a link to choose a new password is on its way.");
+  say(error ? "The email could not be sent. Ask your school administrator, or try again later." : "If that email has an account, a link to choose a new password is on its way. Check your Spam folder too.");
 };
 db.auth.onAuthStateChange(event => {
   if (event !== "PASSWORD_RECOVERY") return;
-  $("#pwwhy").textContent = "Choose a new password, at least 8 characters.";
-  if (!$("#pw").open) $("#pw").showModal();
+  store.setItem("recovering", "1"); $("#dash").hidden = true; mustChoose();
 });
 start().catch(e => say(e.message));
 </script>
