@@ -30,7 +30,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .hello{margin-bottom:14px}.hello h1{font-size:1.6rem}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
 .stats div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.stats div:first-child{background:#0b2a4a;color:#fff}.stats div:first-child small{color:#bfe9e3}
-.stats strong{display:block;font-size:1.45rem}
+.stats div{min-width:0}.stats strong{display:block;font-size:clamp(1.05rem,5.4vw,1.45rem);overflow-wrap:anywhere}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:16px}
 .tiles button{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;background:#fff;color:var(--text);border:1px solid var(--line);font-size:.8rem;padding:12px 4px}.tiles svg{color:#0f766e}
 body.in nav button{display:flex;align-items:center;gap:10px}
@@ -86,6 +86,7 @@ meter{display:block;width:100%;max-width:260px;height:10px}
 input.score{width:96px;text-align:right}
 input[name=full_name],input[name=person]{text-transform:uppercase}input[name=full_name]::placeholder,input[name=person]::placeholder{text-transform:none}
 dialog{margin:auto;width:min(360px,92vw);border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg);color:var(--text)}dialog::backdrop{background:#000a}
+#forgot{background:none;border:0;box-shadow:none;color:var(--text);text-decoration:underline;padding:4px 0;font-weight:500;justify-self:start}
 .secret{margin-top:10px;padding:10px;border:2px dashed var(--teal);border-radius:10px;overflow-wrap:anywhere}
 .row select{width:auto;max-width:100%}.row input.pay{width:110px}.row.stack{flex-wrap:wrap}.row.stack>span{flex:1 1 100%}#key,#out{padding:6px 10px!important;font-size:.85rem}meter{width:100%}
 .row>.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -121,7 +122,8 @@ details.group>:not(summary){margin:0 8px 8px}
   <input name="email" type="text" placeholder="Email or phone number" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-label="Email or phone number">
   <input name="password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="Password">
   <button>Sign in</button>
-  <small>Forgot your password? Ask your school administrator.</small>
+  <button type="button" id="forgot" class="link">Forgot your password?</button>
+  <small>No email on your account? Ask your school administrator.</small>
   <div id="install" hidden><button type="button">Install the app</button><small hidden>To install on iPhone: tap the Share button, then Add to Home Screen.</small></div>
 </form>
 <dialog id="pw"><form id="pwform" method="dialog">
@@ -137,8 +139,9 @@ details.group>:not(summary){margin:0 8px 8px}
 // The publishable key is meant to be public. The database rules decide who can see what.
 // Never put the service_role or secret key in this file.
 const SITE = "https://eqyrogiaciyghzupukts.supabase.co", KEY = "sb_publishable_6M-tusoJifIEBYEZCUMr9Q_H8ts0fi4";
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const db = supabase.createClient(SITE, KEY,
-  { auth: { storage: window.sessionStorage } });
+  { auth: { storage: installed ? window.localStorage : window.sessionStorage } });
 const $ = s => document.querySelector(s);
 let toast;
 const say = t => { clearTimeout(toast); $("#msg").textContent = t || ""; if (t && !t.endsWith("…")) toast = setTimeout(() => say(), t === "Saved." ? 2500 : 6000); };
@@ -229,6 +232,8 @@ const remove = (table, match) => run(db.from(table).delete().match({ ...match, s
 const opts = (rows, label, key = "id") => rows.map(r => [r[key], label(r)]);
 const name = (rows, id, key = "id") => { const r = rows.find(x => x[key] === id); return r ? (r.name || r.full_name) : "?"; };
 
+// Students who have left keep their records but drop out of class lists and new charges.
+const enrolled = rows => rows.filter(x => !x.left_on);
 const relations = ["Mother", "Father", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
 const tabs = {
   async Classes() { for (const [t, title, one] of [["classes", "Classes", "Class"], ["subjects", "Subjects", "Subject"]]) {
@@ -280,13 +285,17 @@ const tabs = {
   async Students() {
     const [rows, classes, members, links] = await Promise.all([get("students"), get("classes"), get("members"), get("guardians")]);
     const c = card("Students"), cls = x => name(classes, x.class_id);
-    folded(c, rows, cls, x => `${x.length} student(s)`, x => {
-      const d = fileRow(c, x.full_name, "", button("Remove", async () => { if (confirm("Remove " + x.full_name + "?") && await remove("students", { id: x.id })) refresh(); }));
+    folded(c, rows, x => x.left_on ? "Left the school" : cls(x), x => `${x.length} student(s)`, x => {
+      const leave = button(x.left_on ? "Came back" : "Has left", async () => {
+        if (!confirm(x.left_on ? `Put ${x.full_name} back in ${cls(x)}?` : `Mark ${x.full_name} as left? They come off class lists, registers and new fees, and their own login stops working. Records and anything still owing are kept.`)) return;
+        if (await run(db.rpc("set_left", { s: school, student: x.id, gone: !x.left_on }))) refresh();
+      });
+      const d = fileRow(c, x.full_name, x.left_on ? `${cls(x)}, left ${x.left_on}` : "", leave, button("Remove", async () => { if (confirm("Remove " + x.full_name + "?") && await remove("students", { id: x.id })) refresh(); }));
       d.querySelector("span").prepend(avatar(x.full_name)); return d;
     });
     const of = role => opts(members.filter(m => m.role === role && m.active !== false), m => m.full_name, "user_id");
     form(c, [["full_name", "Student's full name"], ["class_id", "Choose class", opts(classes, x => x.name)], ["user_id", "Student login (optional)", of("student"), true]], "Add student", v => add("students", v));
-    const free = rows.filter(r => !r.user_id);
+    const free = enrolled(rows).filter(r => !r.user_id);
     if (free.length && of("student").length) {
       c.append(el("h3", "Give an existing student a login"));
       form(c, [["student", "Choose student", opts(free, x => x.full_name)], ["user_id", "Choose student login", of("student")]], "Link login",
@@ -302,7 +311,7 @@ const tabs = {
         if (confirm("Unlink " + parent + "?") && await remove("guardians", { parent_id: l.parent_id, student_id: l.student_id })) refresh();
       }));
     }, "Search parent or student");
-    form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(rows, x => x.full_name)], ["relationship", "Relationship to the ward", relations.map(r => [r, r])]], "Link parent", v => add("guardians", v));
+    form(p, [["parent_id", "Choose parent", of("parent")], ["student_id", "Choose ward", opts(enrolled(rows), x => x.full_name)], ["relationship", "Relationship to the ward", relations.map(r => [r, r])]], "Link parent", v => add("guardians", v));
     await contactsCard();
   },
   async Teachers() {
@@ -398,7 +407,7 @@ const teacherTabs = {
   async "My classes"() {
     const [m, students] = await Promise.all([mine(), get("students")]);
     if (!m.pairs.size) return card("My classes").append(el("small", "You have not been assigned a class yet. Ask your principal."));
-    const c = card("My classes"), roll = [...m.pairs].flatMap(([pair, label]) => students.filter(x => x.class_id === pair.split("|")[0])
+    const c = card("My classes"), roll = [...m.pairs].flatMap(([pair, label]) => enrolled(students).filter(x => x.class_id === pair.split("|")[0])
       .map(x => ({ label, name: x.full_name }))).sort((a, b) => a.name.localeCompare(b.name));
     folded(c, roll, x => x.label, x => `${x.length} student(s)`, x => { const s = line(c, x.name); s.prepend(avatar(x.name)); return s.parentElement; });
     await contactsCard();
@@ -488,7 +497,7 @@ async function openMarks(a) {
   const c = card(`${a.title}: ${(await mine()).label(a) || ""}`); c.append(button("Back", () => show("Enter marks")));
   const editable = a.kind === "exam" && !a.released, inputs = [];
   if (editable) c.append(el("p", `Marked out of ${a.max_score}. Fill in the scores, then save once.`));
-  students.filter(x => x.class_id === a.class_id).forEach(x => {
+  students.filter(x => x.class_id === a.class_id && (!x.left_on || marks.some(k => k.student_id === x.id))).forEach(x => {
     const got = marks.find(k => k.student_id === x.id);
     let end = got ? el("strong", String(got.score)) : badge("No score", "wait");
     if (editable) {
@@ -785,10 +794,10 @@ const feeTabs = {
       return run(db.from("invoices").insert(list_.map(x => ({ school_id: school, student_id: x.id, item: v.item, amount: v.amount, due_on: v.due_on }))));
     };
     const one = card("Charge one student");
-    form(one, [["student", "Choose student", opts(students, x => `${x.full_name}, ${name(classes, x.class_id)}`)], ...item], "Add charge", v => charge(students.filter(x => x.id === v.student), v));
+    form(one, [["student", "Choose student", opts(enrolled(students), x => `${x.full_name}, ${name(classes, x.class_id)}`)], ...item], "Add charge", v => charge(students.filter(x => x.id === v.student), v));
     const all = card("Charge a whole class");
     form(all, [["class", "Choose class", opts(classes, x => x.name)], ...item], "Charge class", v => {
-      const who = students.filter(x => x.class_id === v.class);
+      const who = enrolled(students).filter(x => x.class_id === v.class);
       return confirm(`Charge ${who.length} student(s) ${money(v.amount)}?`) && charge(who, v);
     });
     paymentSheet(students, classes, balances);
@@ -890,7 +899,7 @@ tabs.Results = async function () {
   const groups = Map.groupBy ? Map.groupBy(rows, r => r.class_id + "|" + r.subject_id) : rows.reduce((m, r) => m.set(r.class_id + "|" + r.subject_id, [...(m.get(r.class_id + "|" + r.subject_id) || []), r]), new Map());
   for (const [pair, items] of groups) {
     const [cls, sub] = pair.split("|"), c = card(`${name(classes, cls)}, ${name(subjects, sub)}`);
-    const total = students.filter(x => x.class_id === cls).length;
+    const total = enrolled(students).filter(x => x.class_id === cls).length;
     items.forEach(r => {
       const n = marks.filter(k => k.assessment_id === r.id).length;
       line(c, `${r.title}: ${n} of ${total} scored`, badge(r.released ? "Released" : "Waiting", r.released ? "good" : "wait"), button(r.released ? "View" : "Review", () => { say(); review(r, `${name(classes, cls)}, ${name(subjects, sub)}`); }));
@@ -903,7 +912,7 @@ async function review(a, where) {
     db.from("marks").select("*").eq("assessment_id", a.id), db.from("questions").select("*").eq("assessment_id", a.id)]);
   if (error || e2) return say((error || e2).message);
   const outOf = a.kind === "exam" ? Number(a.max_score) : (qs || []).reduce((t, q) => t + Number(q.points), 0);
-  const scores = marks.map(k => Number(k.score)), roll = students.filter(x => x.class_id === a.class_id);
+  const scores = marks.map(k => Number(k.score)), roll = students.filter(x => x.class_id === a.class_id && (!x.left_on || marks.some(k => k.student_id === x.id)));
   const avg = scores.length ? scores.reduce((x, y) => x + y, 0) / scores.length : null;
   const hero = el("div", null, { className: "hello" });
   const back = button("← Back", () => go("Results")); back.className = "ghost";
@@ -1138,7 +1147,7 @@ async function contactsCard() {
   const [students, classes, { data: found, error }] = await Promise.all([get("students"), get("classes"), db.rpc("student_contacts", { s: school })]);
   if (error) throw error;
   const c = card("Parent contacts");
-  folded(c, [...students].sort((a, b) => a.full_name.localeCompare(b.full_name)), x => name(classes, x.class_id), x => `${x.length} student(s)`, x => {
+  folded(c, enrolled(students).sort((a, b) => a.full_name.localeCompare(b.full_name)), x => name(classes, x.class_id), x => `${x.length} student(s)`, x => {
     const parents = found.filter(f => f.student_id === x.id), s = line(c, x.full_name);
     s.parentElement.classList.add("stack");
     if (!parents.length) s.append(el("br"), el("small", "No parent linked yet."));
@@ -1156,7 +1165,7 @@ tabs.Fees = async function () {
   const [students, classes, members, { balances, paid }] = await Promise.all([get("students"), get("classes"), get("members"), fees()]);
   const set = card("Set a fee");
   form(set, [["item", "What is it for? e.g. Tuition, Canteen, PTA"], ["amount", "Amount per student in GH₵"], ["who", "Who pays?", [["all", "Every student in the school"], ...opts(classes, x => x.name)]], ["due_on", "Due date (optional)", null, true]], "Set fee", v => {
-    const who = v.who === "all" ? students : students.filter(x => x.class_id === v.who);
+    const who = enrolled(students).filter(x => v.who === "all" || x.class_id === v.who);
     if (!who.length) { say("There are no students to charge."); return false; }
     return confirm(`Charge ${who.length} student(s) ${money(v.amount)} each?`) && run(db.from("invoices").insert(who.map(x => ({ school_id: school, student_id: x.id, item: v.item, amount: v.amount, due_on: v.due_on }))));
   });
@@ -1253,7 +1262,7 @@ teacherTabs.Attendance = async function () {
   const date = el("input", null, { type: "date", value: pick.day, max: today() }); date.setAttribute("aria-label", "Date");
   sel.onchange = () => { pick.cls = sel.value; refresh(); }; date.onchange = () => { pick.day = date.value || today(); refresh(); };
   bar.append(sel, date); c.append(bar);
-  const roll = students.filter(x => x.class_id === pick.cls), chosen = new Map();
+  const roll = enrolled(students).filter(x => x.class_id === pick.cls), chosen = new Map();
   if (!roll.length) return c.append(el("small", "No students in this class yet."));
   const saved = rows.filter(r => r.day === pick.day);
   if (!saved.some(r => r.class_id === pick.cls)) c.append(el("small", "Not saved yet. Everyone starts as present; change anyone who is not."));
@@ -1275,7 +1284,7 @@ tabs.Attendance = async function () {
   const day = pick.day || today(), c = card("Register by class"), date = el("input", null, { type: "date", value: day, max: today() });
   date.setAttribute("aria-label", "Date"); date.onchange = () => { pick.day = date.value || today(); refresh(); }; c.append(date);
   classes.forEach(k => {
-    const got = rows.filter(r => r.day === day && r.class_id === k.id), total = students.filter(x => x.class_id === k.id).length;
+    const got = rows.filter(r => r.day === day && r.class_id === k.id), total = enrolled(students).filter(x => x.class_id === k.id).length;
     const s = line(c, k.name, got.length ? badge(`${here(got)}% in school`, "good") : badge("Not taken", "wait"));
     const away = got.filter(r => r.status === "absent").map(r => name(students, r.student_id));
     s.append(el("br"), el("small", got.length ? (away.length ? "Absent: " + away.join(", ") : "Nobody absent") : `${total} student(s)`));
@@ -1329,7 +1338,7 @@ async function news() {
 const owed = balances => money(balances.reduce((t, b) => t + Number(b.balance), 0));
 const principalHome = async () => {
   const [students, members, classes, { balances }] = await Promise.all([get("students"), get("members"), get("classes"), fees()]);
-  welcome([["Students", students.length], ["Teachers", members.filter(m => m.role === "teacher").length], ["Classes", classes.length], ["Fees owing", owed(balances)]]);
+  welcome([["Students", enrolled(students).length], ["Teachers", members.filter(m => m.role === "teacher" && m.active !== false).length], ["Classes", classes.length], ["Fees owing", owed(balances)]]);
   const rows = await register(), billed = balances.reduce((t, b) => t + Number(b.amount || 0), 0), due = balances.reduce((t, b) => t + Number(b.balance), 0);
   chartCard("Attendance, last school days", rows.length ? bars(lastDays(rows)) : el("small", "Charts appear after teachers save a register."));
   const rings = el("div", null, { className: "rings" });
@@ -1342,7 +1351,7 @@ const order = (first, obj) => ({ Home: first, ...Object.fromEntries(Object.entri
 const teacherHome = async () => {
   const [m, students, all] = await Promise.all([mine(), get("students"), get("materials")]);
   const ids = new Set([...m.pairs.keys()].map(p => p.split("|")[0]));
-  welcome([["My subjects", m.pairs.size], ["My students", students.filter(x => ids.has(x.class_id)).length], ["Materials shared", all.filter(m.label).length]]);
+  welcome([["My subjects", m.pairs.size], ["My students", enrolled(students).filter(x => ids.has(x.class_id)).length], ["Materials shared", all.filter(m.label).length]]);
   await fromPrincipal(m);
   await news();
 };
@@ -1363,7 +1372,7 @@ const parentHome = async () => {
 };
 const bursarHome = async () => {
   const [students, { balances, paid }] = await Promise.all([get("students"), fees()]);
-  welcome([["Students", students.length], ["Total owing", owed(balances)], ["Collected", money(paid.reduce((t, p) => t + Number(p.amount), 0))]]);
+  welcome([["Students", enrolled(students).length], ["Total owing", owed(balances)], ["Collected", money(paid.reduce((t, p) => t + Number(p.amount), 0))]]);
   await news();
 };
 function sorted(obj, after) { // show Attendance next to the tab it belongs with
@@ -1426,7 +1435,20 @@ $("#pwform").onsubmit = async e => {
   if (error) return $("#pwmsg").textContent = error.message;
   $("#pw").close(); say("Password changed.");
 };
-$("#out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+// Signing out here leaves the same person's other devices signed in.
+$("#out").onclick = async () => { await db.auth.signOut({ scope: "local" }); location.reload(); };
+$("#forgot").onclick = async () => {
+  const email = $("#login [name=email]").value.trim();
+  if (!email.includes("@")) return say("Type your email above first. If you sign in with a phone number, ask your school administrator.");
+  say("Sending…");
+  const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/app.html" });
+  say(error ? "The email could not be sent. Ask your school administrator, or try again later." : "If that email has an account, a link to choose a new password is on its way.");
+};
+db.auth.onAuthStateChange(event => {
+  if (event !== "PASSWORD_RECOVERY") return;
+  $("#pwwhy").textContent = "Choose a new password, at least 8 characters.";
+  if (!$("#pw").open) $("#pw").showModal();
+});
 start().catch(e => say(e.message));
 </script>
 <script src="pwa.js"></script>
