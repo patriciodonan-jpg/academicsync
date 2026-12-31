@@ -5,6 +5,7 @@
 <title>AcademicSync: School Management and E-Learning</title>
 <meta name="description" content="Results, quizzes, lessons, fees and announcements for private schools in Ghana.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#080b16">
 <style>
 :root{color-scheme:light;--navy:#0b2a4a;--teal:#14b8a6;--teal-d:#0f766e;--bg:#fff;--soft:#f2f7f9;--text:#0b2a4a;--muted:#51647a;--line:#dbe5ec;--mark1:#0b2a4a}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -62,7 +63,7 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 <h1 class="shine">One School. One Connected Experience.</h1>
 <p class="lead">Lessons, quizzes, results, fees and announcements in one place, for private schools in Ghana. Teachers, students and parents each get their own portal.</p>
 <a class="btn" href="#demo">Book a demo</a>
-</div>
+<div id="install" style="margin-top:14px" hidden><button type="button">Install the app</button><small hidden>To install on iPhone: tap the Share button, then Add to Home Screen.</small></div></div>
 <div class="card" aria-label="Example parent view">
 <small>Example parent view (sample data)</small>
 <div class="row"><span>Mathematics quiz result</span><span class="tag">18 / 20</span></div>
@@ -118,4 +119,5 @@ document.getElementById("f").addEventListener("submit", e => {
   window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
 });
 </script>
+<script src="pwa.js"></script>
 </body></html>

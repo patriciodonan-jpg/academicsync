@@ -5,6 +5,7 @@
 <meta name="robots" content="noindex">
 <title>AcademicSync sign in</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#080b16">
 <style>
 :root{color-scheme:light;--navy:#0b2a4a;--teal:#14b8a6;--bg:#fff;--soft:#f2f7f9;--text:#0b2a4a;--muted:#51647a;--line:#dbe5ec}
 *{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
@@ -121,6 +122,7 @@ details.group>:not(summary){margin:0 8px 8px}
   <input name="password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="Password">
   <button>Sign in</button>
   <small>Forgot your password? Ask your school administrator.</small>
+  <div id="install" hidden><button type="button">Install the app</button><small hidden>To install on iPhone: tap the Share button, then Add to Home Screen.</small></div>
 </form>
 <dialog id="pw"><form id="pwform" method="dialog">
   <h2>Choose your password</h2><small id="pwwhy">At least 8 characters.</small>
@@ -1427,5 +1429,6 @@ $("#pwform").onsubmit = async e => {
 $("#out").onclick = async () => { await db.auth.signOut(); location.reload(); };
 start().catch(e => say(e.message));
 </script>
+<script src="pwa.js"></script>
 </body>
 </html>

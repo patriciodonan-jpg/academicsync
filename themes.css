@@ -85,3 +85,5 @@ body.in{padding-bottom:80px}
 @media(max-width:799px){body.in{padding-bottom:150px}body.in #look{bottom:82px}body.in #look-name{bottom:92px}}
 @media(prefers-reduced-motion:reduce){#look.spin{animation:none}}
 :root[data-theme] .seg button[aria-pressed=false]{color:var(--muted);border:1px solid var(--line)}
+#install button{width:auto;font:700 1rem/1.4 system-ui,sans-serif;padding:11px 22px;border-radius:12px;border:2px solid var(--teal);background:transparent;color:var(--text);cursor:pointer}
+#install small:not([hidden]){display:block}
