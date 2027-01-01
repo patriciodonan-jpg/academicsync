@@ -7,6 +7,9 @@
 <button type="button" id="menu" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
 <nav>${pages.map(link).join("")}<a href="app.html">Sign in</a><a class="btn" href="index.html#demo">Book a demo</a></nav></div></header>`);
   document.body.insertAdjacentHTML("beforeend", `<footer><div class="wrap"><span>© 2027 AcademicSync</span>${pages.slice(1).map(link).join("")}<a href="privacy.html">Privacy</a><a href="mailto:schoolsync08@gmail.com">schoolsync08@gmail.com</a></div></footer>`);
+  // On a phone the headings of this page sit under its name in the menu.
+  const own = document.querySelector('header nav a[aria-current="page"]');
+  if (own) own.after(...[...document.querySelectorAll(".chips a")].map(a => { const c = a.cloneNode(true); c.className = "sub"; return c; }));
   const menu = document.getElementById("menu"), nav = document.querySelector("header nav");
   const open = on => { nav.classList.toggle("open", on); menu.setAttribute("aria-expanded", on); };
   menu.onclick = () => open(!nav.classList.contains("open"));

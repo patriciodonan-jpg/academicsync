@@ -1,5 +1,5 @@
 // Keeps the app's own pages on the phone so it opens quickly. School data always comes live from the server.
-const SHELL = "academicsync-5";
+const SHELL = "academicsync-6";
 const LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 const PAGES = ["/", "/app.html", "/themes.css", "/site.css", "/site.js", "/theme.js", "/reports.js", "/office.js", "/pwa.js", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png"];
 
