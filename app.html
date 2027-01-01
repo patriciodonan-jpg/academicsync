@@ -192,36 +192,46 @@ function list(c, rows, label, onRemove, action = "Remove") {
 // fields: [name, placeholder] for text, or [name, placeholder, [[value,label]...], optional]
 // Drag files in, or click to choose. Several can be added and removed before sharing.
 const fileTypes = ["pdf", "docx", "pptx", "xlsx", "jpg", "jpeg", "png", "txt", "mp3", "mp4"];
-function dropZone(field, hint) {
+function dropZone(field, hint, { types = fileTypes, multiple = true, onPick } = {}) {
   const wrap = el("div"), zone = el("label", null, { className: "drop" }), chosen = el("div", null, { className: "files" });
-  const input = el("input", null, { type: "file", name: field, multiple: true, accept: fileTypes.map(t => "." + t).join(",") });
+  const input = el("input", null, { type: "file", name: field, multiple, accept: types.map(t => "." + t).join(",") });
   let files = [];
   const sync = () => {
     const box = new DataTransfer(); files.forEach(x => box.items.add(x)); input.files = box.files;
     chosen.replaceChildren(...files.map((x, n) => {
       const d = el("div", null, { className: "chip" });
       d.append(el("b", x.name.split(".").pop().toUpperCase()), el("span", `${x.name} (${x.size < 1048576 ? Math.ceil(x.size / 1024) + " KB" : (x.size / 1048576).toFixed(1) + " MB"})`),
-        el("button", "✕", { type: "button", ariaLabel: "Remove " + x.name, onclick: () => { files.splice(n, 1); sync(); } }));
+        el("button", "✕", { type: "button", ariaLabel: "Remove " + x.name, onclick: () => { files.splice(n, 1); sync(); onPick?.(files[0]); } }));
       return d;
     }));
   };
   const take = list => {
     const bad = [];
-    for (const x of list) {
-      if (!fileTypes.includes(x.name.split(".").pop().toLowerCase())) bad.push(x.name + " is not a supported type");
+    if (!multiple && list.length) files = [];
+    for (const x of [...list].slice(0, multiple ? undefined : 1)) {
+      if (!types.includes(x.name.split(".").pop().toLowerCase())) bad.push(x.name + " is not a supported type");
       else if (!x.size) bad.push(x.name + " is empty (0 bytes). Open it on your computer to check it, then add it again");
       else if (x.size > 20 * 1024 * 1024) bad.push(x.name + " is over 20 MB");
       else if (!files.some(y => y.name === x.name && y.size === x.size)) files.push(x);
     }
     if (bad.length) say(bad.join(". ") + ".");
     sync();
+    onPick?.(files[0]);
   };
   input.onchange = () => take([...input.files]);
   zone.ondragover = e => { e.preventDefault(); zone.classList.add("over"); };
   zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) zone.classList.remove("over"); };
   zone.ondrop = e => { e.preventDefault(); zone.classList.remove("over"); take(e.dataTransfer.files); };
-  zone.append(icon("Upload"), el("strong", "Drag files here to add them"), el("span", "or click to choose your files"), el("small", hint), input);
+  zone.append(icon("Upload"), el("strong", multiple ? "Drag files here to add them" : "Drag your file here"), el("span", multiple ? "or click to choose your files" : "or click to choose it"), el("small", hint), input);
   wrap.append(zone, chosen); return wrap;
+}
+// Numbered instructions, one step to a line.
+function steps(...items) { const l = el("ol", null, { className: "steps" }); l.append(...items.map(t => el("li", t))); return l; }
+const wide = (text, onclick) => { const b = button(text, onclick); b.classList.add("wide"); return b; };
+const sheetBox = (field, onPick) => dropZone(field, "Excel (.xlsx) or CSV, up to 2 MB", { types: ["xlsx", "csv"], multiple: false, onPick });
+async function sheetRows(file) {
+  if (file.size > 2 * 1024 * 1024) throw new Error("the file is over 2 MB");
+  return /\.xlsx$/i.test(file.name) ? xlsxRows(await file.arrayBuffer()) : csvRows((await file.text()).replace(/^\ufeff/, ""));
 }
 // A file dropped just outside the box must not open it and lose the page.
 ["dragover", "drop"].forEach(t => addEventListener(t, e => e.preventDefault()));
@@ -454,13 +464,13 @@ const teacherTabs = {
   },
   async "Quizzes & exams"() {
     const [m, all] = await Promise.all([mine(), get("assessments")]);
-    const c = card("New online quiz"); c.append(el("small", "1. Name it. 2. Add questions. 3. Publish."));
+    const c = card("New online quiz"); c.append(steps("Name the quiz.", "Add questions: type them, or upload a Word document.", "Publish."));
     form(c, [pairField(m), ["title", "Quiz title"], ["minutes", "Time limit in minutes"]], "Create quiz", async v => {
       const { data, error } = await db.from("assessments").insert({ ...split(v), kind: "quiz", school_id: school }).select().single();
       if (error) { say(error.message); return false; }
       say("Quiz created. Now add your questions."); openQuiz(data.id); return false;
     });
-    const x = card("New paper exam or test"); x.append(el("small", "Written on paper. Set it up here, then type the scores under Enter marks."));
+    const x = card("New paper exam or test"); x.append(el("small", "Written on paper. Set it up here, then type or upload the scores under Enter marks."));
     form(x, [pairField(m), ["title", "Title, e.g. Mid-term test"], ["max_score", "Marked out of"]], "Create exam", v => add("assessments", { ...split(v), kind: "exam" }));
     const p = card("My paper exams and tests"), papers = all.filter(r => r.kind === "exam" && m.label(r));
     folded(p, papers, m.label, x => `${x.length} exam(s)`, r => {
@@ -502,7 +512,8 @@ async function openQuiz(id) {
     if (!qs.length) return say("Add at least one question first.");
     if (confirm("Publish? Students in this class will be able to take it.") && await set(true)) refresh();
   }));
-  const f = card("Add a question");
+  quizUpload(id, qs);
+  const f = card("Add one question");
   form(f, [["prompt", "Question"], ["a", "Choice A"], ["b", "Choice B"], ["c", "Choice C (optional)", null, true], ["d", "Choice D (optional)", null, true],
     ["correct", "Which is correct?", [["a","A"],["b","B"],["c","C"],["d","D"]]], ["points", "Marks for this question"]], "Add question", v => {
     const choices = [v.a, v.b, v.c, v.d].filter(Boolean);
@@ -511,14 +522,109 @@ async function openQuiz(id) {
     return run(db.rpc("add_question", { a: id, question: v.prompt, choices, answer: v[v.correct], worth: Number(v.points) }));
   });
 }
+function quizUpload(id, existing) {
+  const c = card("Upload questions from a Word document"), out = el("div");
+  const example = el("pre", "1. What is the capital of Ghana?\nA. Kumasi\nB. Accra\nC. Tamale\nD. Ho\nAnswer: B\nMarks: 2", { className: "example" });
+  c.append(steps("Type your questions like the example. Number each one.", "Give each question 2 to 4 choices, then an Answer line. The Marks line is optional (1 mark if left out).", "Save as a Word document (.docx) and upload it here."),
+    example, el("a", "Download a Word template", { href: "quiz-template.docx", download: "quiz-template.docx", className: "btn wide" }),
+    dropZone("quizfile", "Word document (.docx), up to 5 MB", { types: ["docx"], multiple: false, onPick: async file => {
+      out.replaceChildren();
+      if (!file) return;
+      let found;
+      try {
+        if (file.size > 5 * 1024 * 1024) throw new Error("the file is over 5 MB");
+        found = quizQuestions(await docxLines(await file.arrayBuffer()));
+      } catch (e) { return say("Could not read the document: " + e.message); }
+      const have = new Set(existing.map(q => q.prompt.trim().toUpperCase()));
+      const good = found.filter(q => !q.why && !have.has(q.prompt.toUpperCase())), bad = found.filter(q => !good.includes(q));
+      if (!found.length) return out.append(el("p", "No numbered questions were found. Set the document out like the example.", { className: "secret" }));
+      out.append(el("p", `${good.length} question(s) ready to add. Check them and the marked answers:`));
+      const box = el("div", null, { className: "scroll" });
+      good.forEach(q => {
+        const d = el("div", null, { className: "question" });
+        d.append(el("b", `${q.n}. ${q.prompt} (${q.points} mark${q.points === 1 ? "" : "s"})`), ...q.choices.map((t, i) => el("span", `${"ABCD"[i]}. ${t}${i === q.answer ? "  ✓" : ""}`, { className: i === q.answer ? "right" : "" })));
+        box.append(d);
+      });
+      bad.forEach(q => box.append(el("div", `Question ${q.n} skipped: ${q.why || "it is already in this quiz"}.`, { className: "question skipped" })));
+      out.append(box);
+      if (!good.length) return;
+      const go_ = button(`Add ${good.length} question(s)`, async () => {
+        go_.disabled = true; c.querySelector("input[type=file]").disabled = true;
+        const failed = [];
+        for (const [n, q] of good.entries()) {
+          say(`Adding question ${n + 1} of ${good.length}…`);
+          const { error } = await db.rpc("add_question", { a: id, question: q.prompt, choices: q.choices, answer: q.choices[q.answer], worth: q.points });
+          if (error) failed.push(`Question ${q.n}: ${error.message}`);
+        }
+        await refresh(); say(failed.length ? `${good.length - failed.length} added. ${failed.join(". ")}` : `${good.length} question(s) added. Check them, then publish.`);
+      });
+      out.append(go_);
+    } }), out);
+}
+// The text of a Word document, line by line. Word's automatic numbering is not part of the text, so it is noted separately.
+async function docxLines(buf) {
+  const read = await unzip(buf, "not a readable Word document");
+  const doc = await read("word/document.xml");
+  if (!doc) throw new Error("not a Word document (.docx)");
+  const [numbering, styles] = [await read("word/numbering.xml"), await read("word/styles.xml")];
+  const all = (node, tag) => node ? [...node.getElementsByTagName("w:" + tag)] : [], val = (node, tag) => all(node, tag)[0]?.getAttribute("w:val");
+  const lists = new Map(all(numbering, "num").map(n => [n.getAttribute("w:numId"), val(n, "abstractNumId")]));
+  const levels = new Map(all(numbering, "abstractNum").map(n => [n.getAttribute("w:abstractNumId"), all(n, "lvl")]));
+  const styled = new Map(all(styles, "style").map(x => [x.getAttribute("w:styleId"), all(x, "numPr")[0]]));
+  return all(doc, "p").flatMap(p => {
+    const num = all(p, "numPr")[0] || styled.get(val(p, "pStyle"));
+    let kind = "";
+    if (num && val(num, "numId") !== "0") {
+      const level = (levels.get(lists.get(val(num, "numId"))) || []).find(l => l.getAttribute("w:ilvl") === (val(num, "ilvl") || "0"));
+      const format = val(level, "numFmt") || "";
+      kind = /^decimal/.test(format) ? "question" : format && format !== "none" ? "choice" : "";
+    }
+    const text = [...p.getElementsByTagName("*")].map(e => e.nodeName === "w:t" ? e.textContent : e.nodeName === "w:tab" && e.parentNode.nodeName === "w:r" ? "\t" : e.nodeName === "w:br" ? "\n" : "").join("");
+    return text.split("\n").map((t, i) => ({ text: t.trim(), kind: i ? "" : kind })).filter(l => l.text);
+  });
+}
+function quizQuestions(lines) {
+  const found = [];
+  let q = null;
+  const start = (n, prompt) => found.push(q = { n: n || found.length + 1, prompt, choices: [], stars: [], answerText: "", points: 1 });
+  const choose = text => {
+    const star = /^\*|\*$|\(correct\)$/i.test(text), clean = text.replace(/^\*\s*|\s*(\*|\(correct\))$/gi, "").trim();
+    if (star) q.stars.push(q.choices.length);
+    q.choices.push(clean);
+  };
+  // "A. Kumasi    B. Accra" on one line counts as two choices.
+  const parts = lines.flatMap(l => l.text.split(/(?:\t|\s{2,})(?=\*?\s*\(?[A-Da-d][.)]\s)/).map((t, i) => ({ text: t.trim(), kind: i ? "" : l.kind }))).filter(l => l.text);
+  for (const { text, kind } of parts) {
+    let m;
+    if (q && (m = text.match(/^(?:correct\s+)?(?:answer|ans)\.?\s*[:=\-–]\s*(.+)$/i))) q.answerText = m[1].trim();
+    else if (q && (m = text.match(/^(?:marks?|points?)\s*[:=\-–]\s*(\d+(?:\.\d+)?)$/i))) q.points = Number(m[1]);
+    else if (q && (m = text.match(/^(\*)?\s*\(?([A-Fa-f])\s*[.)]\s*(.+)$/))) choose((m[1] || "") + m[3]);
+    else if (m = text.match(/^(?:(?:question|q)\.?\s*)?(\d{1,3})\s*[.):]\s+(.+)$/i)) start(Number(m[1]), m[2]);
+    else if (kind === "question") start(0, text);
+    else if (q && kind === "choice") choose(text);
+    else if (q && !q.choices.length && !q.answerText) q.prompt += " " + text;
+    else if (q && !/^(section|part|instructions?)\b/i.test(text)) q.stray = text;
+  }
+  return found.map(q => {
+    const worth = q.prompt.match(/\s*[\[(](\d+(?:\.\d+)?)\s*(?:marks?|points?|mks?)[\])]$/i);
+    if (worth) { q.points = Number(worth[1]); q.prompt = q.prompt.slice(0, worth.index); }
+    q.prompt = q.prompt.trim();
+    const letter = q.answerText.match(/^\(?([A-Fa-f])(?:[.)]|$)/);
+    q.answer = letter ? "abcdef".indexOf(letter[1].toLowerCase()) : q.answerText ? q.choices.findIndex(t => t.toUpperCase() === q.answerText.toUpperCase()) : q.stars.length === 1 ? q.stars[0] : -1;
+    q.why = q.stray ? `the line "${q.stray.slice(0, 50)}" was not understood` : q.choices.length < 2 ? "it needs at least 2 choices" : q.choices.length > 4 ? "it has more than 4 choices"
+      : new Set(q.choices).size !== q.choices.length ? "two choices are the same" : q.answer < 0 || q.answer >= q.choices.length ? "there is no clear Answer line" : !(q.points > 0) ? "the marks must be more than 0" : "";
+    return q;
+  });
+}
 async function openMarks(a) {
   refresh = () => openMarks(a); $("#view").replaceChildren();
   const [students, { data: marks, error }] = await Promise.all([get("students"), db.from("marks").select("*").eq("assessment_id", a.id)]);
   if (error) return say(error.message);
   const c = card(`${a.title}: ${(await mine()).label(a) || ""}`); c.append(button("Back", () => show("Enter marks")));
   const editable = a.kind === "exam" && !a.released, inputs = [];
-  if (editable) c.append(el("p", `Marked out of ${a.max_score}. Fill in the scores, then save once.`));
-  students.filter(x => x.class_id === a.class_id && (!x.left_on || marks.some(k => k.student_id === x.id))).forEach(x => {
+  const sitting = students.filter(x => x.class_id === a.class_id && (!x.left_on || marks.some(k => k.student_id === x.id)));
+  if (editable) marksUpload(c, a, sitting, inputs, marks);
+  sitting.forEach(x => {
     const got = marks.find(k => k.student_id === x.id);
     let end = got ? el("strong", String(got.score)) : badge("No score", "wait");
     if (editable) {
@@ -538,6 +644,46 @@ async function openMarks(a) {
   }));
 }
 
+
+// Scores can be typed, or filled in from a sheet. Nothing is saved until "Save all marks".
+function marksUpload(c, a, sitting, inputs, marks) {
+  const head = ["Student code (do not change)", "Student name", `Score (out of ${a.max_score})`], out = el("div");
+  c.append(el("p", `Marked out of ${a.max_score}. Type the scores below, or use a sheet:`),
+    steps("Download the marks sheet.", "Fill in the Score column.", "Upload it here, check the scores, then save."),
+    wide("Download the marks sheet", () => download(`marks ${a.title}.csv`.replace(/[\\/:*?"<>|]/g, " "), [head,
+      ...[...sitting].sort((x, y) => x.full_name.localeCompare(y.full_name)).map(x => [x.id, x.full_name, marks.find(k => k.student_id === x.id)?.score ?? ""])])),
+    sheetBox("marksfile", async file => {
+      out.replaceChildren();
+      if (!file) return;
+      let found;
+      try { found = markRows(await sheetRows(file), sitting, a.max_score); } catch (e) { return say("Could not read the sheet: " + e.message); }
+      for (const [x, score] of found.good) inputs.find(([y]) => y.id === x.id)[1].value = score;
+      out.append(el("p", found.good.length ? `${found.good.length} score(s) filled in below. Check them, then tap Save all marks.` : "No scores were found in the sheet.", { className: "secret" }));
+      found.bad.forEach(t => out.append(el("div", "Skipped. " + t, { className: "row" })));
+    }), out);
+}
+function markRows(rows, sitting, max) {
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase()), col = start => head.findIndex(h => h.startsWith(start));
+  const code = col("student code"), who = col("student name"), at = col("score") >= 0 ? col("score") : col("mark");
+  if (at < 0 || (code < 0 && who < 0)) throw new Error("the first row needs the headings Student name and Score");
+  const good = [], bad = [], seen = new Set(), tidy_ = t => String(t ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+  rows.forEach((r, n) => {
+    const typed = String(r[at] ?? "").trim();
+    if (!typed) return;
+    const no = why => bad.push(`Row ${n + 2}: ${why}`);
+    let x = sitting.find(y => y.id === String(r[code] ?? "").trim());
+    if (!x) {
+      const same = sitting.filter(y => tidy_(y.full_name) === tidy_(r[who]));
+      if (same.length !== 1) return no(same.length ? `two students are called ${r[who]}, so use the downloaded sheet` : `${r[who] || "this student"} is not in this class`);
+      x = same[0];
+    }
+    const score = Number(typed);
+    if (!(score >= 0 && score <= max)) return no(`"${typed}" for ${x.full_name} is not between 0 and ${max}`);
+    if (seen.has(x.id)) return no(`${x.full_name} appears twice`);
+    seen.add(x.id); good.push([x, score]);
+  });
+  return { good, bad };
+}
 
 // ----- Lesson files (private; only the class can download) -----
 async function shareMaterial(row, file) {
@@ -715,8 +861,26 @@ function receipts(c, paid, balances, students, groupOf) {
   const rows = [...paid].sort((a, b) => b.paid_at.localeCompare(a.paid_at));
   const bill = p => balances.find(x => x.id === p.invoice_id), who = p => students.find(x => x.id === bill(p)?.student_id);
   folded(c, rows, p => who(p) ? groupOf(who(p)) : "Other", x => `${x.length} receipt(s), ${money(x.reduce((t, p) => t + Number(p.amount), 0))}`,
-    p => fileRow(c, `${who(p)?.full_name || "?"}: ${money(p.amount)} for ${bill(p)?.item || "?"}`, `${p.paid_at.slice(0, 10)}, ${p.method}, ref ${p.reference}`),
-    "Search name, fee, date or reference");
+    p => receiptRow(c, p, who(p), bill(p)), "Search name, fee, date or reference");
+}
+const methodName = m => ({ cash: "Cash", momo: "Mobile Money", bank: "Bank", card: "Card" })[m] || roleName(String(m || ""));
+function receiptRow(c, p, student, bill) {
+  const d = el("div", null, { className: "row receipt" }), who = el("div"), sum = el("div", null, { className: "sum" }), foot = el("div", null, { className: "foot" });
+  who.append(el("b", student?.full_name || "?"), el("small", `${bill?.item || "?"} · ${nice(p.paid_at.slice(0, 10))}`));
+  sum.append(el("strong", money(p.amount)), el("small", methodName(p.method)));
+  foot.append(el("small", `Ref ${p.reference}`), button("View receipt", () => showReceipt(p, student, bill)));
+  d.append(who, sum, foot); c.append(d); return d;
+}
+function showReceipt(p, student, bill) {
+  const box = el("dialog", null, { id: "receipt" }), head = el("div", null, { className: "rhead" }), table = el("dl"), acts = el("div", null, { className: "ractions" });
+  head.append(el("h2", me.schools.name), el("small", "Payment receipt"), el("strong", money(p.amount)), badge("Received", "good"));
+  [["Receipt no.", p.reference], ["Date", new Date(p.paid_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })],
+    ["Student", student?.full_name || "?"], ["Payment for", bill?.item || "?"], ["Paid by", methodName(p.method)], ["Still owing on this fee", bill ? money(bill.balance) : "?"]]
+    .forEach(([k, v]) => table.append(el("dt", k), el("dd", v)));
+  acts.append(button("Print or save as PDF", () => print()), button("Close", () => box.close()));
+  box.append(head, table, el("small", "Issued through AcademicSync. Keep this for your records."), acts);
+  box.onclose = () => { box.remove(); document.body.classList.remove("printing"); };
+  document.body.append(box); document.body.classList.add("printing"); box.showModal();
 }
 // The amount owing, large enough to see at once.
 function dueBanner(balances, note, ...extra) {
@@ -736,7 +900,7 @@ function feeItem(student, item, bills, paid) {
   });
   body.append(figures);
   bills.filter(b => Number(b.balance) > 0).forEach(b => payBox(fileRow(body, `${money(b.balance)} owing${b.due_on ? ", due " + nice(b.due_on) : ""}`), b));
-  paid.filter(p => bills.some(b => b.id === p.invoice_id)).forEach(p => fileRow(body, `Paid ${money(p.amount)} on ${nice(p.paid_at.slice(0, 10))}`, `${p.method}, ref ${p.reference}`));
+  paid.filter(p => bills.some(b => b.id === p.invoice_id)).forEach(p => receiptRow(body, p, student, bills.find(b => b.id === p.invoice_id)));
   d.append(head, body); return d;
 }
 const parentTabs = {
@@ -850,10 +1014,10 @@ function paymentRows(rows, balances) {
 }
 function paymentSheet(students, classes, balances) {
   const c = card("Collect payments with a sheet");
-  c.append(el("small", "1. Download the sheet and give it to the teacher. 2. They fill in Amount paid for each student who pays. 3. Upload it here."));
+  c.append(steps("Choose a class, then download the sheet and give it to the teacher.", "The teacher fills in Amount paid for each student who pays.", "Upload the filled sheet here."));
   const which = el("select"); which.setAttribute("aria-label", "Class for the sheet");
   which.append(el("option", "Every class", { value: "" }), ...classes.map(k => el("option", k.name, { value: k.id })));
-  c.append(which, button("Download the sheet", () => {
+  c.append(which, wide("Download the sheet", () => {
     const sheet = crypto.randomUUID().slice(0, 8), who = id => students.find(x => x.id === id);
     const rows = balances.filter(b => Number(b.balance) > 0 && who(b.student_id) && (!which.value || who(b.student_id).class_id === which.value))
       .map(b => [`${sheet}:${b.id}`, name(classes, who(b.student_id).class_id), who(b.student_id).full_name, b.item, Number(b.balance).toFixed(2), "", "", ""])
@@ -861,16 +1025,12 @@ function paymentSheet(students, classes, balances) {
     if (!rows.length) return say("Nobody there owes anything.");
     download(`payments ${which.value ? name(classes, which.value) : "all classes"}.csv`, [sheetColumns, ...rows]);
   }));
-  const pickFile = el("input", null, { type: "file", accept: ".csv,.xlsx" }), out = el("div");
-  pickFile.setAttribute("aria-label", "Filled payment sheet"); c.append(el("p", "Upload a filled sheet:"), pickFile, out);
-  pickFile.onchange = async () => {
+  const out = el("div");
+  c.append(sheetBox("paymentfile", async file => {
     out.replaceChildren();
-    const file = pickFile.files[0]; if (!file) return;
+    if (!file) return;
     let found;
-    try {
-      if (file.size > 2 * 1024 * 1024) throw new Error("the file is over 2 MB");
-      found = paymentRows(/\.xlsx$/i.test(file.name) ? await xlsxRows(await file.arrayBuffer()) : csvRows((await file.text()).replace(/^\ufeff/, "")), balances);
-    } catch (e) { return say("Could not read the sheet: " + e.message); }
+    try { found = paymentRows(await sheetRows(file), balances); } catch (e) { return say("Could not read the sheet: " + e.message); }
     const { good, bad } = found, label = x => `${name(students, x.bill.student_id)}: ${x.bill.item}, ${money(x.amount)}, ${x.method}`;
     const total = money(good.reduce((t, x) => t + x.amount, 0)), box = el("div", null, { className: "scroll" });
     out.append(el("p", good.length ? `${good.length} payment(s), ${total} in total. Check them against the cash received:` : "There are no payments to record in this file."));
@@ -879,7 +1039,7 @@ function paymentSheet(students, classes, balances) {
     if (good.length || bad.length) out.append(box);
     if (!good.length) return;
     const go_ = button(`Record ${good.length} payment(s)`, async () => {
-      go_.disabled = pickFile.disabled = true;
+      go_.disabled = true; c.querySelector("input[type=file]").disabled = true;
       let added = 0, before = 0; const failed = [];
       for (const [n, x] of good.entries()) {
         say(`Recording: ${n + 1} of ${good.length}…`);
@@ -891,7 +1051,7 @@ function paymentSheet(students, classes, balances) {
       else { await refresh(); say(summary); }
     });
     out.append(go_);
-  };
+  }), out);
 }
 function recording(students, classes, balances, paid) {
   const owing = balances.filter(b => Number(b.balance) > 0);
@@ -1011,12 +1171,12 @@ function csvRows(text) {
   if (cell || row.length) rows.push([...row, cell]);
   return rows;
 }
-// An .xlsx file is a zip of XML files. The first sheet is all that is needed.
-async function xlsxRows(buf) {
+// Excel and Word files are zips of XML files.
+async function unzip(buf, wrong) {
   const v = new DataView(buf), bytes = new Uint8Array(buf), files = {};
   let end = buf.byteLength - 22;
   while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
-  if (end < 0) throw new Error("not a readable Excel file");
+  if (end < 0) throw new Error(wrong);
   let at = v.getUint32(end + 16, true);
   for (let i = v.getUint16(end + 10, true); i > 0; i--) {
     const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), n = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true);
@@ -1024,11 +1184,15 @@ async function xlsxRows(buf) {
     files[new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + n))] = { method, data: bytes.subarray(start, start + size) };
     at += 46 + n + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
   }
-  const read = async path => {
+  return async path => {
     const f = files[path]; if (!f) return null;
     const stream = new Blob([f.data]).stream();
     return new DOMParser().parseFromString(await new Response(f.method ? stream.pipeThrough(new DecompressionStream("deflate-raw")) : stream).text(), "application/xml");
   };
+}
+// The first sheet is all that is needed.
+async function xlsxRows(buf) {
+  const read = await unzip(buf, "not a readable Excel file");
   const all = (node, tag) => [...node.getElementsByTagName(tag)], text = node => all(node, "t").map(t => t.textContent).join("");
   const shared = await read("xl/sharedStrings.xml"), strings = shared ? all(shared, "si").map(text) : [];
   const sheet = await read("xl/worksheets/sheet1.xml");
@@ -1054,18 +1218,14 @@ function families(rows) {
 }
 function classList() {
   const c = card("Add students and parents from a list");
-  c.append(el("small", "Upload an Excel (.xlsx) or CSV file. One student per row. Teachers can fill in the template and send it to you."), el("br"),
-    button("Download the template", () => download("class list.csv", [columns, ["AMA MENSAH", "JHS 1", "", "", "KOJO MENSAH", "", "024 123 4567", "Father"]])));
-  const pickFile = el("input", null, { type: "file", accept: ".xlsx,.csv" }), out = el("div");
-  pickFile.setAttribute("aria-label", "Class list file"); c.append(pickFile, out);
-  pickFile.onchange = async () => {
+  const out = el("div");
+  c.append(steps("Download the template.", "Fill in one student per row. A teacher can do this and send it to you.", "Upload it here."),
+    wide("Download the template", () => download("class list.csv", [columns, ["AMA MENSAH", "JHS 1", "", "", "KOJO MENSAH", "", "024 123 4567", "Father"]])),
+    sheetBox("classfile", async file => {
     out.replaceChildren();
-    const file = pickFile.files[0]; if (!file) return;
+    if (!file) return;
     let list_;
-    try {
-      if (file.size > 2 * 1024 * 1024) throw new Error("the file is over 2 MB");
-      list_ = families(/\.xlsx$/i.test(file.name) ? await xlsxRows(await file.arrayBuffer()) : csvRows((await file.text()).replace(/^\ufeff/, "")));
-    } catch (e) { return say("Could not read the list: " + e.message); }
+    try { list_ = families(await sheetRows(file)); } catch (e) { return say("Could not read the list: " + e.message); }
     if (!list_.length) return say("The list has no students.");
     if (list_.length > 500) return say("Upload at most 500 students at a time.");
     const known = (await get("classes")).map(x => x.name.trim().toUpperCase()), unknown = [...new Set(list_.map(x => x.cls).filter(x => !known.includes(x.toUpperCase())))];
@@ -1078,7 +1238,7 @@ function classList() {
     const wrong = list_.filter(x => x.bad).length;
     if (wrong) out.append(el("p", `${wrong} row(s) have a phone number that does not look right and will be skipped.`));
     const go_ = button(`Add ${list_.length} student(s)`, async () => {
-      go_.disabled = pickFile.disabled = true;
+      go_.disabled = true; c.querySelector("input[type=file]").disabled = true;
       // Only rows with a real class get logins.
       const good = list_.filter(x => known.includes(x.cls.toUpperCase()) && !x.bad), people = new Map();
       good.forEach(x => { if (x.semail) people.set(x.semail, x.student); if (x.pemail) people.set(x.pemail, x.parent); });
@@ -1106,7 +1266,7 @@ function classList() {
       }
     });
     out.append(go_);
-  };
+  }), out);
 }
 
 // ----- Principal: files for teachers, and teachers receiving them -----
