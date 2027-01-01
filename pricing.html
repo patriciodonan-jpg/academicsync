@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="nebula">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AcademicSync: Pricing</title>
+<meta name="description" content="GH₵3 per learner per term, with a 30-day free trial.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#080b16">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="themes.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<main class="wrap">
+<div class="banner"><img src="img/office.jpg" alt="A woman working at an office desk"><div><h1>Simple pricing</h1><p>One plan with every feature, billed each term.</p></div></div>
+<div class="calc">
+<div class="card"><h3>How many learners are in your school?</h3><input type="number" id="n" min="1" max="20000" value="300" inputmode="numeric" aria-label="Number of learners"><input type="range" id="r" min="10" max="2000" step="10" value="300" aria-label="Number of learners, slider"></div>
+<div class="card"><small>Your estimate per term</small><div class="price" id="total" role="status">GH₵900</div><p id="how">300 learners × GH₵3</p></div>
+</div>
+<section><div class="grid">
+<div class="card"><h3>GH₵3 per learner, per term</h3><p>Only learners on your current roll count.</p></div>
+<div class="card"><h3>GH₵300 minimum per term</h3><p>This applies to schools with fewer than 100 learners.</p></div>
+<div class="card"><h3>No registration fee</h3><p>Try it free for 30 days first.</p></div>
+</div></section>
+<section><h2>What is included</h2><ul class="prose"><li>Portals for the principal, teachers, accountant or secretary, students and parents</li><li>Admissions, student records and admission letters</li><li>Lessons, files and timed online quizzes</li><li>Attendance, results and end-of-term report cards</li><li>Fees, receipts and fee reminder letters</li><li>Announcements</li></ul>
+<p style="margin-top:22px"><a class="btn" href="index.html#demo">Book a demo</a></p></section>
+</main>
+<script src="site.js"></script>
+<script>
+const n = document.getElementById("n"), r = document.getElementById("r");
+function price(v) {
+  const k = Math.max(0, Math.floor(Number(v) || 0)), cost = k ? Math.max(300, k * 3) : 0;
+  document.getElementById("total").textContent = "GH₵" + cost.toLocaleString("en-GB");
+  document.getElementById("how").textContent = !k ? "Enter the number of learners." : k < 100 ? "The minimum charge per term." : `${k.toLocaleString("en-GB")} learners × GH₵3`;
+}
+n.oninput = () => { r.value = n.value; price(n.value); };
+r.oninput = () => { n.value = r.value; price(r.value); };
+</script>
+<script src="pwa.js"></script>
+</body></html>

@@ -6,57 +6,11 @@
 <meta name="description" content="Results, quizzes, lessons, fees and announcements for private schools in Ghana.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#080b16">
-<style>
-:root{color-scheme:light;--navy:#0b2a4a;--teal:#14b8a6;--teal-d:#0f766e;--bg:#fff;--soft:#f2f7f9;--text:#0b2a4a;--muted:#51647a;--line:#dbe5ec;--mark1:#0b2a4a}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
-.wrap{max-width:1080px;margin:auto;padding:0 20px}
-header{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
-header .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
-.brand{display:flex;gap:10px;align-items:center;font-weight:800;font-size:1.3rem;text-decoration:none;color:var(--text)}
-.brand b{color:var(--teal-d)}
-nav{display:flex;align-items:center;gap:22px;white-space:nowrap}nav a{color:var(--muted);text-decoration:none}
-.btn{display:inline-block;background:var(--navy);color:#fff;padding:13px 22px;border-radius:10px;text-decoration:none;font-weight:700;border:2px solid var(--teal)}
-.hero{padding:70px 0 60px;display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}
-h1{font-size:clamp(2.1rem,5vw,3.4rem);line-height:1.08;letter-spacing:-.02em}
-h2{font-size:clamp(1.6rem,3.2vw,2.2rem);line-height:1.2;margin-bottom:26px}
-.lead{color:var(--muted);font-size:1.15rem;margin:20px 0 28px}
-.card{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:22px}
-.row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
-.row:last-child{border:0}.tag{color:var(--teal-d);font-weight:700;white-space:nowrap}
-small{color:var(--muted)}
-section{padding:60px 0;border-top:1px solid var(--line)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
-h3{margin-bottom:8px;font-size:1.1rem}ul{padding-left:18px;color:var(--muted)}
-.steps{counter-reset:s;list-style:none;padding:0}
-.steps li{counter-increment:s;display:flex;gap:16px;margin-bottom:18px}
-.steps li:before{content:counter(s);flex:0 0 34px;height:34px;border-radius:50%;background:var(--teal);color:#06263a;font-weight:800;display:grid;place-items:center}
-details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:700}details p{color:var(--muted);margin-top:8px}
-form{display:grid;gap:12px;max-width:460px}
-input{font:inherit;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
-button{font:inherit;cursor:pointer}
-footer{padding:30px 0;border-top:1px solid var(--line);color:var(--muted)}
-@media(max-width:760px){.hero{grid-template-columns:1fr;padding-top:40px}nav a:not([href="app.html"]){display:none}nav a[href="app.html"]{border:2px solid var(--teal);border-radius:10px;padding:8px 16px;font-weight:700;color:var(--text)}}
-.hero>div:first-child>*{animation:rise .7s both}.hero>div:first-child>:nth-child(2){animation-delay:.12s}.hero>div:first-child>:nth-child(3){animation-delay:.24s}
-.hero .card{animation:rise .8s .3s both,bob 6s 1.1s ease-in-out infinite alternate;box-shadow:0 24px 60px #0b2a4a1f}
-.hero .row{animation:rise .5s both}.hero .row:nth-of-type(1){animation-delay:.6s}.hero .row:nth-of-type(2){animation-delay:.75s}.hero .row:nth-of-type(3){animation-delay:.9s}.hero .row:nth-of-type(4){animation-delay:1.05s}
-h1{background:linear-gradient(100deg,#0b2a4a 40%,#14b8a6,#0b2a4a 70%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
-body{background:radial-gradient(800px 500px at 90% 0,#d9f6f1,transparent 60%),#fff}
-section .card{transition:translate .25s,box-shadow .25s}section .card:hover{translate:0 -6px;box-shadow:0 18px 40px #0b2a4a1f}
-.btn{transition:translate .2s,box-shadow .2s}.btn:hover{translate:0 -2px;box-shadow:0 10px 24px #14b8a655}
-.reveal{opacity:0;translate:0 26px}.reveal.seen{opacity:1;translate:0;transition:opacity .7s,translate .7s}
-@keyframes rise{from{opacity:0;translate:0 18px}}@keyframes bob{to{transform:translateY(-10px)}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;translate:0}}
-</style>
+<link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="themes.css">
 <script src="theme.js"></script>
 </head>
 <body>
-<header><div class="wrap">
-<a class="brand" href="#"><svg viewBox="296 260 248 262" width="34" height="36" aria-hidden="true"><path style="fill:var(--mark1)" d="M 313.21875 349.785156 L 385.117188 331.859375 C 394.402344 329.546875 403.804688 335.195312 406.121094 344.480469 L 439.648438 478.960938 C 441.964844 488.246094 436.316406 497.648438 427.03125 499.964844 L 355.132812 517.890625 C 345.847656 520.203125 336.445312 514.554688 334.128906 505.269531 L 300.601562 370.789062 C 298.285156 361.503906 303.933594 352.101562 313.21875 349.785156 Z M 313.21875 349.785156 "/><path style="fill:#14b8a6" d="M 454.132812 331.859375 L 526.03125 349.785156 C 535.316406 352.101562 540.964844 361.503906 538.648438 370.789062 L 505.121094 505.269531 C 502.804688 514.554688 493.402344 520.203125 484.117188 517.890625 L 412.21875 499.964844 C 402.933594 497.648438 397.285156 488.246094 399.601562 478.960938 L 433.128906 344.480469 C 435.445312 335.195312 444.847656 329.546875 454.132812 331.859375 Z M 454.132812 331.859375 "/><path style="fill:#14b8a6" d="M 395.25 288.75 C 395.25 302.417969 406.332031 313.5 420 313.5 C 433.667969 313.5 444.75 302.417969 444.75 288.75 C 444.75 275.082031 433.667969 264 420 264 C 406.332031 264 395.25 275.082031 395.25 288.75 Z M 395.25 288.75 "/></svg><span>Academic<b>Sync</b></span></a>
-<nav><a href="#portals">Portals</a><a href="#learning">E-learning</a><a href="#start">Getting started</a><a href="app.html">Sign in</a><a class="btn" href="#demo">Book a demo</a></nav>
-</div></header>
 <main class="wrap">
 <div class="hero">
 <div>
@@ -64,6 +18,7 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 <p class="lead">Lessons, quizzes, results, fees and announcements in one place, for private schools in Ghana. Teachers, students and parents each get their own portal.</p>
 <a class="btn" href="#demo">Book a demo</a>
 <div id="install" style="margin-top:14px" hidden><button type="button">Install the app</button><small hidden>To install on iPhone: tap the Share button, then Add to Home Screen.</small></div></div>
+<div class="visual"><img class="shot" src="img/students.jpg" alt="Two pupils working together on a laptop" width="1125" height="750">
 <div class="card" aria-label="Example parent view">
 <small>Example parent view (sample data)</small>
 <div class="row"><span>Mathematics quiz result</span><span class="tag">18 / 20</span></div>
@@ -72,13 +27,8 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 <div class="row"><span>PTA meeting, Friday 2pm</span><span class="tag">New</span></div>
 </div>
 </div>
-<section id="portals"><h2>A portal for everyone in the school</h2><div class="grid">
-<div class="card"><h3>School leaders</h3><ul><li>Add students and parents from one Excel or CSV list</li><li>Set up classes, staff and who teaches what</li><li>Send files to teachers</li><li>Review scores, then release results</li><li>Set fees and follow payment progress</li><li>See attendance by class</li><li>Find and call a student's parent</li><li>Send announcements</li></ul></div>
-<div class="card"><h3>Teachers</h3><ul><li>Drag and drop files to share with a class</li><li>Share video links and notes</li><li>Receive files from the principal and pass them on</li><li>Create timed online quizzes</li><li>Enter marks for tests and exams</li><li>Take the daily register</li><li>Call a parent of a student in their class</li></ul></div>
-<div class="card"><h3>Students</h3><ul><li>Watch lessons and download materials</li><li>Take quizzes online</li><li>View released results</li><li>Check their attendance</li><li>Read announcements</li></ul></div>
-<div class="card"><h3>Parents</h3><ul><li>Receive your ward's results</li><li>See what is owing and keep receipts</li><li>Follow your ward's attendance</li><li>Read school announcements</li></ul></div>
-<div class="card"><h3>Accountant or secretary</h3><ul><li>Charge a student or a whole class</li><li>Record cash, Mobile Money, bank and card payments</li><li>See who is still owing</li><li>Keep every receipt in one place</li></ul></div>
-</div></section>
+</div>
+<section id="portals"><h2>A portal for everyone in the school</h2><div class="feature"><img class="shot" src="img/office.jpg" alt="A woman at an office desk writing beside a laptop" loading="lazy" width="1280" height="853"><div><h3>School leaders</h3><ul><li>Add students and parents from one Excel or CSV list</li><li>Set up classes, staff and who teaches what</li><li>Send files to teachers</li><li>Review scores, then release results</li><li>Set fees and follow payment progress</li><li>See attendance by class</li><li>Find and call a student's parent</li><li>Send announcements</li></ul><h3>Accountant or secretary</h3><ul><li>Charge a student or a whole class</li><li>Record cash, Mobile Money, bank and card payments</li><li>See who is still owing</li><li>Keep every receipt in one place</li></ul></div></div><div class="feature"><img class="shot" src="img/teacher.jpg" alt="A teacher speaking to a class through a laptop" loading="lazy" width="1280" height="853"><div><h3>Teachers</h3><ul><li>Drag and drop files to share with a class</li><li>Share video links and notes</li><li>Receive files from the principal and pass them on</li><li>Create timed online quizzes</li><li>Enter marks for tests and exams</li><li>Take the daily register</li><li>Call a parent of a student in their class</li></ul></div></div><div class="feature"><img class="shot" src="img/students.jpg" alt="Pupils using a laptop in class" loading="lazy" width="1280" height="853"><div><h3>Students</h3><ul><li>Watch lessons and download materials</li><li>Take quizzes online</li><li>View released results</li><li>Check their attendance</li><li>Read announcements</li></ul></div></div><div class="feature"><img class="shot" src="img/parent.jpg" alt="A parent reading on her phone" loading="lazy" width="1280" height="853"><div><h3>Parents</h3><ul><li>Receive your ward's results</li><li>See what is owing and keep receipts</li><li>Follow your ward's attendance</li><li>Read school announcements</li></ul></div></div></section>
 <section id="learning"><h2>Learning that carries on after class</h2><div class="grid">
 <div class="card"><h3>Lessons by class and subject</h3><p>Students find the videos, files and notes meant for them.</p></div>
 <div class="card"><h3>Timed quizzes</h3><p>Objective questions are marked automatically.</p></div>
@@ -89,7 +39,7 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 <div class="card"><h3>Your own sign-in</h3><p>Sign in with an email or a phone number, and change your password any time.</p></div>
 <div class="card"><h3>Five looks</h3><p>Tap the round button to switch between dark and light colours.</p></div>
 </div></section>
-<section id="start"><h2>Getting your school started</h2><ol class="steps">
+<section id="start"><div class="banner" style="margin:0 0 30px"><img src="img/assembly.jpg" alt="Pupils seated together at a school gathering" loading="lazy"><div><h2>Getting your school started</h2></div></div><ol class="steps">
 <li><div><h3>Tell us about your school</h3><small>Classes, subjects, fee items and how you report results.</small></div></li>
 <li><div><h3>We set it up with you</h3><small>Staff, students and parents are added and checked.</small></div></li>
 <li><div><h3>Training for your team</h3><small>Separate sessions for leaders, accounts staff and teachers.</small></div></li>
@@ -98,18 +48,15 @@ section .card{transition:translate .25s,box-shadow .25s}section .card:hover{tran
 <details><summary>Do we need special computers?</summary><p>AcademicSync runs in a web browser on phones, tablets and computers.</p></details>
 <details><summary>Can a teacher see every class?</summary><p>No. A teacher sees the classes and subjects the school assigns to them.</p></details>
 <details><summary>Can a parent see other children?</summary><p>No. A parent sees only the wards the school has linked to them.</p></details>
+<p style="margin-top:16px"><a class="btn" href="faqs.html">More questions</a></p>
 </section>
 <section id="demo"><h2>Book a demo</h2>
 <form id="f"><input name="name" placeholder="Your name" required aria-label="Your name"><input name="school" placeholder="School name" required aria-label="School name"><input name="town" placeholder="Town" required aria-label="Town"><button class="btn">Send on WhatsApp</button><small id="msg" role="status"></small></form>
 </section>
+
 </main>
-<footer><div class="wrap">© 2026 AcademicSync · <a href="mailto:schoolsync08@gmail.com" style="color:inherit">schoolsync08@gmail.com</a></div></footer>
+<script src="site.js"></script>
 <script>
-// Sections fade in as you scroll. Without this script they are simply visible.
-if ("IntersectionObserver" in window) {
-  const watch = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { e.target.classList.add("seen"); watch.unobserve(e.target); } }), { threshold: 0.08 });
-  document.querySelectorAll("section").forEach(x => { x.classList.add("reveal"); watch.observe(x); });
-}
 const WHATSAPP = "233508354368"; // international format, digits only
 document.getElementById("f").addEventListener("submit", e => {
   e.preventDefault();

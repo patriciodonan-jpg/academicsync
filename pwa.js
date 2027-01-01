@@ -19,5 +19,5 @@
   addEventListener("online", show); addEventListener("offline", show);
   document.body.append(bar); show();
   const msg = document.getElementById("msg");
-  if (msg && !window.supabase) msg.textContent = "The app could not finish loading. Check your internet connection, then refresh.";
+  if (msg && document.getElementById("login") && !window.supabase) msg.textContent = "The app could not finish loading. Check your internet connection, then refresh.";
 })();
