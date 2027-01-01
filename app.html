@@ -505,7 +505,7 @@ async function openQuiz(id) {
   qs.forEach((q, n) => {
     const key = keys.find(k => k.question_id === q.id);
     const s = line(c, `${n + 1}. ${q.prompt} (${q.points} mark${q.points == 1 ? "" : "s"})`, ...(quiz.published ? [] : [button("Remove", async () => { if (confirm("Remove this question?") && await run(db.from("questions").delete().eq("id", q.id))) refresh(); })]));
-    s.append(el("br"), el("small", `${q.options.join(" / ")}. Answer: ${key ? key.correct : "?"}`));
+    s.append(el("br"), el("small", q.kind === "text" ? `Fill in. ${key ? "Accepted: " + key.correct : "You mark this one yourself."}` : `${q.options.join(" / ")}. Answer: ${key ? key.correct : "?"}`));
   });
   if (!qs.length) c.append(el("p", "No questions yet. Add one below, then publish."));
   const set = on => run(db.from("assessments").update({ published: on }).eq("id", id));
@@ -516,6 +516,10 @@ async function openQuiz(id) {
     if (confirm("Publish? Students in this class will be able to take it.") && await set(true)) refresh();
   }));
   quizUpload(id, qs);
+  const t = card("Add a fill-in question");
+  t.append(el("small", "The student types the answer. Give the accepted answer to have it marked automatically, or leave it empty to mark it yourself. Separate several accepted answers with / and spaces, e.g. Accra / Accra City."));
+  form(t, [["prompt", "Question, e.g. The capital of Ghana is ______."], ["answer", "Accepted answer (optional)", null, true], ["points", "Marks for this question"]], "Add fill-in question",
+    v => run(db.rpc("add_text_question", { a: id, question: v.prompt, answer: v.answer, worth: Number(v.points) })));
   const f = card("Add one question");
   form(f, [["prompt", "Question"], ["a", "Choice A"], ["b", "Choice B"], ["c", "Choice C (optional)", null, true], ["d", "Choice D (optional)", null, true],
     ["correct", "Which is correct?", [["a","A"],["b","B"],["c","C"],["d","D"]]], ["points", "Marks for this question"]], "Add question", v => {
@@ -527,8 +531,8 @@ async function openQuiz(id) {
 }
 function quizUpload(id, existing) {
   const c = card("Upload questions from a Word document"), out = el("div");
-  const example = el("pre", "1. What is the capital of Ghana?\nA. Kumasi\nB. Accra\nC. Tamale\nD. Ho\nAnswer: B\nMarks: 2", { className: "example" });
-  c.append(steps("Type your questions like the example. Number each one.", "Give each question 2 to 4 choices, then an Answer line. The Marks line is optional (1 mark if left out).", "Save as a Word document (.docx) and upload it here."),
+  const example = el("pre", "1. What is the capital of Ghana?\nA. Kumasi\nB. Accra\nC. Tamale\nD. Ho\nAnswer: B\nMarks: 2\n\n2. The largest lake in Ghana is ______.\nAnswer: Lake Volta / Volta", { className: "example" });
+  c.append(steps("Type your questions like the example. Number each one.", "Give 2 to 4 choices and an Answer line. For a fill-in question, give no choices; the Answer line is then optional.", "Save as a Word document (.docx) and upload it here."),
     example, el("a", "Download a Word template", { href: "quiz-template.docx", download: "quiz-template.docx", className: "btn wide" }),
     dropZone("quizfile", "Word document (.docx), up to 20 MB", { types: ["docx"], multiple: false, onPick: async file => {
       out.replaceChildren();
@@ -546,6 +550,11 @@ function quizUpload(id, existing) {
       good.forEach(q => {
         const d = el("div", null, { className: "question" });
         d.append(el("b", `${q.n}. ${q.prompt} (${q.points} mark${q.points === 1 ? "" : "s"})`), ...q.choices.map((t, i) => el("span", `${"ABCD"[i]}. ${t}${i === q.answer ? "  ✓" : ""}`, { className: i === q.answer ? "right" : "" })));
+        if (q.text) {
+          const a = el("input", null, { type: "text", value: q.answerText, placeholder: "Answer (leave empty to mark by hand)" });
+          a.setAttribute("aria-label", "Accepted answer for question " + q.n); a.oninput = () => q.answerText = a.value;
+          d.append(el("span", "Fill-in question"), a);
+        }
         box.append(d);
       });
       bad.forEach(q => box.append(el("div", `Question ${q.n} skipped: ${q.why || "it is already in this quiz"}.`, { className: "question skipped" })));
@@ -556,7 +565,8 @@ function quizUpload(id, existing) {
         const failed = [];
         for (const [n, q] of good.entries()) {
           say(`Adding question ${n + 1} of ${good.length}…`);
-          const { error } = await db.rpc("add_question", { a: id, question: q.prompt, choices: q.choices, answer: q.choices[q.answer], worth: q.points });
+          const { error } = await db.rpc(...(q.text ? ["add_text_question", { a: id, question: q.prompt, answer: q.answerText.trim(), worth: q.points }]
+            : ["add_question", { a: id, question: q.prompt, choices: q.choices, answer: q.choices[q.answer], worth: q.points }]));
           if (error) failed.push(`Question ${q.n}: ${error.message}`);
         }
         await refresh(); say(failed.length ? `${good.length - failed.length} added. ${failed.join(". ")}` : `${good.length} question(s) added. Check them, then publish.`);
@@ -614,7 +624,9 @@ function quizQuestions(lines) {
     q.prompt = q.prompt.trim();
     const letter = q.answerText.match(/^\(?([A-Fa-f])(?:[.)]|$)/);
     q.answer = letter ? "abcdef".indexOf(letter[1].toLowerCase()) : q.answerText ? q.choices.findIndex(t => t.toUpperCase() === q.answerText.toUpperCase()) : q.stars.length === 1 ? q.stars[0] : -1;
-    q.why = q.stray ? `the line "${q.stray.slice(0, 50)}" was not understood` : q.choices.length < 2 ? "it needs at least 2 choices" : q.choices.length > 4 ? "it has more than 4 choices"
+    // A question with no choices is a fill-in question.
+    q.text = !q.choices.length;
+    q.why = q.stray ? `the line "${q.stray.slice(0, 50)}" was not understood` : q.text ? (!(q.points > 0) ? "the marks must be more than 0" : "") : q.choices.length < 2 ? "it needs at least 2 choices" : q.choices.length > 4 ? "it has more than 4 choices"
       : new Set(q.choices).size !== q.choices.length ? "two choices are the same" : q.answer < 0 || q.answer >= q.choices.length ? "there is no clear Answer line" : !(q.points > 0) ? "the marks must be more than 0" : "";
     return q;
   });
@@ -637,6 +649,7 @@ async function openMarks(a) {
     line(c, x.full_name, end).prepend(avatar(x.full_name));
   });
   boxed(c, "Search by name");
+  if (a.kind === "quiz") await markAnswers(a, students);
   if (editable) c.append(button("Save all marks", async () => {
     const changed = inputs.filter(([, i, got]) => i.value !== "" && (!got || Number(i.value) !== Number(got.score)));
     const wrong = changed.find(([, i]) => !i.checkValidity());
@@ -647,6 +660,41 @@ async function openMarks(a) {
   }));
 }
 
+
+// Typed answers in a quiz: the teacher gives marks where there is no accepted answer, and may change the others.
+async function markAnswers(a, students) {
+  const [{ data: qs }, { data: keys }, { data: tries }] = await Promise.all([db.from("questions").select("*").eq("assessment_id", a.id).order("position"),
+    db.from("answer_keys").select("*"), db.from("attempts").select("*").eq("assessment_id", a.id)]);
+  const typed = (qs || []).filter(q => q.kind === "text"), handed = (tries || []).filter(t => t.submitted_at);
+  if (!typed.length) return;
+  const c = card("Typed answers");
+  if (!handed.length) return c.append(el("small", "Nobody has handed in yet."));
+  const plain = t => String(t || "").trim().replace(/\s+/g, " ").toLowerCase(), inputs = [];
+  let waiting = 0;
+  typed.forEach((q, n) => {
+    const key = (keys || []).find(k => k.question_id === q.id), box = el("div", null, { className: "scroll" });
+    c.append(el("b", `${q.prompt} (${q.points} mark${q.points == 1 ? "" : "s"})`), el("small", key ? `Accepted: ${key.correct}` : "Marked by you"), box);
+    handed.forEach(t => {
+      const text = t.answers?.[q.id] || "", given = t.hand?.[q.id];
+      const auto = given ?? (key ? (key.correct.split(" / ").some(x => plain(x) === plain(text)) ? q.points : 0) : plain(text) ? "" : 0);
+      if (auto === "") waiting++;
+      const mark = el("input", null, { type: "number", min: "0", max: q.points, step: "any", value: auto, placeholder: "Marks", className: "score", disabled: !!a.released });
+      mark.setAttribute("aria-label", "Marks");
+      const row = line(box, students.find(x => x.id === t.student_id)?.full_name || "?", mark);
+      row.append(el("br"), el("small", text || "(left empty)"));
+      inputs.push({ t, q, mark, was: String(auto) });
+    });
+  });
+  if (waiting) c.prepend(el("p", `${waiting} answer(s) are waiting for your marks. Their scores show once marked.`, { className: "secret" }));
+  if (!a.released) c.append(wide("Save these marks", async () => {
+    const changed = inputs.filter(x => x.mark.value !== "" && x.mark.value !== x.was);
+    const wrong = changed.find(x => !x.mark.checkValidity());
+    if (wrong) return say(`Marks for that question must be between 0 and ${wrong.q.points}.`);
+    if (!changed.length) return say("No new marks to save.");
+    for (const x of changed) if (!await run(db.rpc("mark_text", { a: a.id, s: x.t.student_id, question: x.q.id, given: Number(x.mark.value) }))) return;
+    await refresh(); say("Saved.");
+  }));
+}
 
 // Scores can be typed, or filled in from a sheet. Nothing is saved until "Save all marks".
 function marksUpload(c, a, sitting, inputs, marks) {
@@ -822,6 +870,16 @@ async function takeQuiz(quiz) {
   }).catch(() => { dirty = true; status.textContent = "Not saved yet. Check your connection; we will keep trying."; return false; });
   qs.forEach((q, n) => {
     const box = el("fieldset"); box.append(el("legend", `${n + 1}. ${q.prompt}`));
+    if (q.kind === "text") {
+      const i = el("input", null, { type: "text", value: answers[q.id] || "", maxLength: 300, placeholder: "Type your answer", autocomplete: "off" });
+      i.setAttribute("aria-label", "Your answer to question " + (n + 1));
+      i.oninput = () => {
+        answers[q.id] = i.value; dirty = true;
+        try { localStorage.setItem(key, JSON.stringify(answers)); } catch {}
+      };
+      i.onchange = () => { status.textContent = "Saving…"; save(); };
+      box.append(i);
+    }
     q.options.forEach(o => {
       const l = el("label"), r = el("input", null, { type: "radio", name: q.id, value: o, checked: answers[q.id] === o });
       r.onchange = () => {
