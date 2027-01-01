@@ -113,3 +113,6 @@ body.in{padding-bottom:80px}
 @media print{#receipt.reportcard{width:100%;max-width:none;max-height:none;overflow:visible}.reportcard table{font-size:11px}.tablewrap{overflow:visible}}
 button.wide{display:block;width:100%;margin-top:10px}.scale .field{min-width:0}.scale input{width:100%;min-width:0}.card>small{display:block;margin-bottom:8px}
 @media(max-width:520px){.tablewrap{padding:0 6px}.reportcard table{font-size:.7rem}.reportcard th,.reportcard td{padding:4px 2px}}
+.card>div .field,.editor .field{margin-bottom:10px}dialog.editor{width:min(440px,94vw)}.editor h2{margin:0 0 12px;font-size:1.1rem}.editor .ractions{padding:12px 0 0}
+#receipt.letters{width:min(640px,96vw)}.letter+.letter{border-top:6px solid var(--line)}.letter .rhead img{max-height:80px}
+@media print{#receipt.letters{width:100%;max-width:none;max-height:none;overflow:visible;border:0}.letter{break-after:page;border:0}.letter:last-of-type{break-after:auto}}

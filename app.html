@@ -136,6 +136,7 @@ details.group>:not(summary){margin:0 8px 8px}
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="reports.js"></script>
+<script src="office.js"></script>
 <script>
 // The publishable key is meant to be public. The database rules decide who can see what.
 // Never put the service_role or secret key in this file.
@@ -269,6 +270,8 @@ const enrolled = rows => rows.filter(x => !x.left_on);
 const relations = ["Mother", "Father", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
 const tabs = {
   Reports: () => principalReports(),
+  Records: () => recordsTab(),
+  Letters: () => lettersTab(),
   async Classes() { for (const [t, title, one] of [["classes", "Classes", "Class"], ["subjects", "Subjects", "Subject"]]) {
     const rows = await get(t), c = card(title);
     list(c, rows, r => r.name, r => remove(t, { id: r.id }));
@@ -1494,7 +1497,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const nice = day => new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 function lastDays(rows, count = 5) { return [...new Set(rows.map(r => r.day))].sort().slice(-count).map(d => [nice(d).split(",")[0], here(rows.filter(r => r.day === d))]); }
 const blurbs = { Contacts: "Call a student's parent or guardian", Files: "Hand files to your teachers", Classes: "Set up classes and subjects", People: "Staff, students and parents with logins", Students: "Enrolment and parent links", Teachers: "Who teaches what", Announcements: "Messages to the whole school",
-  Reports: "End-of-term report cards", Results: "Scores by class and subject", Fees: "Fees, payments and progress", Attendance: "Daily register", "My classes": "Your classes and students", Materials: "Share files, videos and notes",
+  Reports: "End-of-term report cards", Records: "Admissions and student records", Letters: "Fee reminders", Results: "Scores by class and subject", Fees: "Fees, payments and progress", Attendance: "Daily register", "My classes": "Your classes and students", Materials: "Share files, videos and notes",
   Quizzes: "Online quizzes", "Quizzes & exams": "Create quizzes, tests and exams", "Enter marks": "Type in scores for tests and exams", Lessons: "Your files, videos and notes" };
 function banner(tab) {
   const h = el("div", null, { className: "page" }), t = el("div");
@@ -1565,7 +1568,7 @@ parentTabs.Attendance = async () => {
 // ----- Dashboards -----
 const icons = { Contacts: "M6 3l4 4-2 3c1 3 3 5 6 6l3-2 4 4-3 3C10 21 3 14 3 6z", Files: "M3 6h6l2 3h10v10H3z", Attendance: "M5 5h14v15H5zM8 3v4M16 3v4M5 10h14M9 15l2 2 4-4", Home: "M3 11l9-8 9 8M5 10v10h14V10", Classes: "M3 5h18v12H3zM8 21h8", "My classes": "M3 5h18v12H3zM8 21h8", People: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6",
   Students: "M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5", Teachers: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", Announcements: "M3 10v4h4l9 5V5l-9 5zM19 9v6",
-  Reports: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3", Results: "M4 20V10M10 20V4M16 20v-7M22 20H2", Fees: "M3 6h18v12H3zM3 10h18M7 15h4", Materials: "M4 4h10l6 6v10H4zM14 4v6h6", Lessons: "M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1zM12 6v14",
+  Reports: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3", Records: "M4 5h16v14H4zM9 11a2 2 0 100-4 2 2 0 000 4zM6 16c0-3 6-3 6 0M14 9h4M14 13h4", Letters: "M3 5h18v14H3zM3 6l9 7 9-7", Results: "M4 20V10M10 20V4M16 20v-7M22 20H2", Fees: "M3 6h18v12H3zM3 10h18M7 15h4", Materials: "M4 4h10l6 6v10H4zM14 4v6h6", Lessons: "M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1zM12 6v14",
   Quizzes: "M4 4h16v16H4zM8 12l3 3 5-6", "Quizzes & exams": "M4 4h16v16H4zM8 12l3 3 5-6", Upload: "M12 16V4M7 9l5-5 5 5M4 15v5h16v-5", "Enter marks": "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" };
 function icon(tab) {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
@@ -1638,7 +1641,7 @@ function sorted(obj, after) { // show Attendance next to the tab it belongs with
 }
 function menuFor(role) {
   return { principal: () => order(principalHome, sorted(tabs, "Students")), teacher: () => order(teacherHome, sorted(teacherTabs, "My classes")), student: () => order(studentHome, studentTabs),
-    parent: () => order(parentHome, parentTabs), bursar: () => order(bursarHome, { ...feeTabs, Contacts: contactsCard }) }[role]?.();
+    parent: () => order(parentHome, parentTabs), bursar: () => order(bursarHome, { ...feeTabs, Records: recordsTab, Letters: lettersTab, Contacts: contactsCard }) }[role]?.();
 }
 async function show(tab) {
   current = tab; refresh = () => show(tab); clearInterval(timer); $("#view").replaceChildren();
