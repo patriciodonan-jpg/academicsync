@@ -82,7 +82,7 @@
 #look-name{position:fixed;right:74px;bottom:28px;z-index:20;padding:5px 14px;border-radius:20px;background:#0b2a4a;color:#fff;font:600 .85rem system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .25s}
 #look-name.on{opacity:1}
 body.in{padding-bottom:80px}
-@media(max-width:799px){body.in{padding-bottom:150px}body.in #look{bottom:82px}body.in #look-name{bottom:92px}}
+@media(max-width:799px){:root[data-theme] body.in .lead{background:color-mix(in srgb,var(--bg,#080b16) 92%,transparent)}:root[data-theme] body.in nav{border-width:0 1px 0 0}}
 @media(prefers-reduced-motion:reduce){#look.spin{animation:none}}
 :root[data-theme] .seg button[aria-pressed=false]{color:var(--muted);border:1px solid var(--line)}
 #install button{width:auto;font:700 1rem/1.4 system-ui,sans-serif;padding:11px 22px;border-radius:12px;border:2px solid var(--teal);background:transparent;color:var(--text);cursor:pointer}
