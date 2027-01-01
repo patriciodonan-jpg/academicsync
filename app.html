@@ -211,7 +211,7 @@ function dropZone(field, hint, { types = fileTypes, multiple = true, onPick } = 
     for (const x of [...list].slice(0, multiple ? undefined : 1)) {
       if (!types.includes(x.name.split(".").pop().toLowerCase())) bad.push(x.name + " is not a supported type");
       else if (!x.size) bad.push(x.name + " is empty (0 bytes). Open it on your computer to check it, then add it again");
-      else if (x.size > 20 * 1024 * 1024) bad.push(x.name + " is over 20 MB");
+      else if (x.size > 50 * 1024 * 1024) bad.push(x.name + " is over 50 MB");
       else if (!files.some(y => y.name === x.name && y.size === x.size)) files.push(x);
     }
     if (bad.length) say(bad.join(". ") + ".");
@@ -228,9 +228,9 @@ function dropZone(field, hint, { types = fileTypes, multiple = true, onPick } = 
 // Numbered instructions, one step to a line.
 function steps(...items) { const l = el("ol", null, { className: "steps" }); l.append(...items.map(t => el("li", t))); return l; }
 const wide = (text, onclick) => { const b = button(text, onclick); b.classList.add("wide"); return b; };
-const sheetBox = (field, onPick) => dropZone(field, "Excel (.xlsx) or CSV, up to 2 MB", { types: ["xlsx", "csv"], multiple: false, onPick });
+const sheetBox = (field, onPick) => dropZone(field, "Excel (.xlsx) or CSV, up to 10 MB", { types: ["xlsx", "csv"], multiple: false, onPick });
 async function sheetRows(file) {
-  if (file.size > 2 * 1024 * 1024) throw new Error("the file is over 2 MB");
+  if (file.size > 10 * 1024 * 1024) throw new Error("the file is over 10 MB");
   return /\.xlsx$/i.test(file.name) ? xlsxRows(await file.arrayBuffer()) : csvRows((await file.text()).replace(/^\ufeff/, ""));
 }
 // A file dropped just outside the box must not open it and lose the page.
@@ -447,7 +447,7 @@ const teacherTabs = {
     const [m, all] = await Promise.all([mine(), get("materials")]);
     await fromPrincipal(m);
     const c = card("Share a file, link or note");
-    form(c, [pairField(m), ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 20 MB each", "file", true], ["title", "Title (optional when you add a file)", null, true], ["url", "Video or file link, starting https:// (optional)", null, true], ["notes", "Notes (optional)", null, true]], "Share", v => {
+    form(c, [pairField(m), ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 50 MB each", "file", true], ["title", "Title (optional when you add a file)", null, true], ["url", "Video or file link, starting https:// (optional)", null, true], ["notes", "Notes (optional)", null, true]], "Share", v => {
       const files = v.files; delete v.files;
       if (!v.url && !v.notes && !files.length) { say("Add a file, a link or a note."); return false; }
       if (!v.title && !files.length) { say("Give it a title."); return false; }
@@ -527,12 +527,12 @@ function quizUpload(id, existing) {
   const example = el("pre", "1. What is the capital of Ghana?\nA. Kumasi\nB. Accra\nC. Tamale\nD. Ho\nAnswer: B\nMarks: 2", { className: "example" });
   c.append(steps("Type your questions like the example. Number each one.", "Give each question 2 to 4 choices, then an Answer line. The Marks line is optional (1 mark if left out).", "Save as a Word document (.docx) and upload it here."),
     example, el("a", "Download a Word template", { href: "quiz-template.docx", download: "quiz-template.docx", className: "btn wide" }),
-    dropZone("quizfile", "Word document (.docx), up to 5 MB", { types: ["docx"], multiple: false, onPick: async file => {
+    dropZone("quizfile", "Word document (.docx), up to 20 MB", { types: ["docx"], multiple: false, onPick: async file => {
       out.replaceChildren();
       if (!file) return;
       let found;
       try {
-        if (file.size > 5 * 1024 * 1024) throw new Error("the file is over 5 MB");
+        if (file.size > 20 * 1024 * 1024) throw new Error("the file is over 20 MB");
         found = quizQuestions(await docxLines(await file.arrayBuffer()));
       } catch (e) { return say("Could not read the document: " + e.message); }
       const have = new Set(existing.map(q => q.prompt.trim().toUpperCase()));
@@ -688,7 +688,7 @@ function markRows(rows, sitting, max) {
 // ----- Lesson files (private; only the class can download) -----
 async function shareMaterial(row, file) {
   if (file) {
-    if (file.size > 20 * 1024 * 1024) { say("That file is over 20 MB. Share long videos as a link instead."); return false; }
+    if (file.size > 50 * 1024 * 1024) { say("That file is over 50 MB. Share long videos as a link instead."); return false; }
     say("Uploading…");
     const path = `${school}/${row.class_id}/${row.subject_id}/${stored(file.name)}`;
     const { error } = await upload(path, file);
@@ -854,13 +854,14 @@ async function takeQuiz(quiz) {
 // ----- Parent portal -----
 const money = n => "GH₵" + Number(n).toFixed(2);
 async function fees() {
-  const [balances, paid] = await Promise.all([get("balances"), get("payments")]);
-  return { balances, paid };
+  const [balances, history] = await Promise.all([get("balances"), get("payments")]);
+  return { balances, history, paid: history.filter(p => !p.reversed_at) };
 }
+// `paid` may include reversed payments here, so that they can still be seen.
 function receipts(c, paid, balances, students, groupOf) {
   const rows = [...paid].sort((a, b) => b.paid_at.localeCompare(a.paid_at));
   const bill = p => balances.find(x => x.id === p.invoice_id), who = p => students.find(x => x.id === bill(p)?.student_id);
-  folded(c, rows, p => who(p) ? groupOf(who(p)) : "Other", x => `${x.length} receipt(s), ${money(x.reduce((t, p) => t + Number(p.amount), 0))}`,
+  folded(c, rows, p => who(p) ? groupOf(who(p)) : "Other", x => `${x.length} receipt(s), ${money(x.filter(p => !p.reversed_at).reduce((t, p) => t + Number(p.amount), 0))}`,
     p => receiptRow(c, p, who(p), bill(p)), "Search name, fee, date or reference");
 }
 const methodName = m => ({ cash: "Cash", momo: "Mobile Money", bank: "Bank", card: "Card" })[m] || roleName(String(m || ""));
@@ -868,7 +869,20 @@ function receiptRow(c, p, student, bill) {
   const d = el("div", null, { className: "row receipt" }), who = el("div"), sum = el("div", null, { className: "sum" }), foot = el("div", null, { className: "foot" });
   who.append(el("b", student?.full_name || "?"), el("small", `${bill?.item || "?"} · ${nice(p.paid_at.slice(0, 10))}`));
   sum.append(el("strong", money(p.amount)), el("small", methodName(p.method)));
-  foot.append(el("small", `Ref ${p.reference}`), button("View receipt", () => showReceipt(p, student, bill)));
+  const acts = el("div", null, { className: "acts" });
+  if (p.reversed_at) {
+    d.classList.add("reversed");
+    who.append(badge("Reversed", "bad"), el("small", `${nice(p.reversed_at.slice(0, 10))}${me.role === "principal" || me.role === "bursar" ? `, by the principal: ${p.reversed_why}` : ""}`));
+  } else {
+    acts.append(button("View receipt", () => showReceipt(p, student, bill)));
+    if (me.role === "principal") acts.append(button("Reverse", async () => {
+      const why = prompt(`Reverse ${money(p.amount)} paid for ${student?.full_name || "?"}? The record is kept and the amount is owed again.\n\nWhy is it being reversed?`);
+      if (why === null) return;
+      if (why.trim().length < 3) return say("Say why it is being reversed.");
+      if (await run(db.rpc("reverse_payment", { pay: p.id, why }))) refresh();
+    }));
+  }
+  foot.append(el("small", `Ref ${p.reference}`), acts);
   d.append(who, sum, foot); c.append(d); return d;
 }
 function showReceipt(p, student, bill) {
@@ -919,7 +933,7 @@ const parentTabs = {
     }
   },
   async Fees() {
-    const [students, { balances, paid }] = await Promise.all([get("students"), fees()]);
+    const [students, { balances, paid, history }] = await Promise.all([get("students"), fees()]);
     if (!students.length) return card("Fees").append(el("small", "No ward is linked to you yet. Ask the school."));
     const wards = balances.filter(b => students.some(x => x.id === b.student_id));
     $("#view").append(dueBanner(wards, "Tap a fee below to see the details or to pay."));
@@ -931,7 +945,7 @@ const parentTabs = {
       [...new Set(owedBy.map(b => b.item))].forEach(item => c.append(feeItem(x, item, owedBy.filter(b => b.item === item), paid)));
     }
     const r = card("Receipts"); r.append(el("p", "Pay here by Mobile Money or card, or at the school office."));
-    receipts(r, paid, balances, students, x => x.full_name);
+    receipts(r, history, balances, students, x => x.full_name);
   }
 };
 // ----- Online payment -----
@@ -971,7 +985,7 @@ async function finishPayment() {
 // ----- Fees: bursar and principal -----
 const feeTabs = {
   async Fees() {
-    const [students, classes, { balances, paid }] = await Promise.all([get("students"), get("classes"), fees()]);
+    const [students, classes, { balances, history }] = await Promise.all([get("students"), get("classes"), fees()]);
     const item = [["item", "What is it for? e.g. Tuition, Canteen, PTA"], ["amount", "Amount in GH₵"], ["due_on", "Due date (optional)", null, true]];
     const charge = (list_, v) => {
       if (!list_.length) { say("There are no students to charge."); return false; }
@@ -985,7 +999,7 @@ const feeTabs = {
       return confirm(`Charge ${who.length} student(s) ${money(v.amount)}?`) && charge(who, v);
     });
     paymentSheet(students, classes, balances);
-    recording(students, classes, balances, paid);
+    recording(students, classes, balances, history);
   }
 };
 // Teachers collect on a downloaded sheet; uploading it records every filled row.
@@ -1279,7 +1293,7 @@ tabs.Files = async function () {
   const [members, rows] = await Promise.all([get("members"), officeFiles()]);
   const teachers = members.filter(m => m.role === "teacher" && m.active !== false), c = card("Send a file to teachers");
   form(c, [["to", "To: every teacher", opts(teachers, m => m.full_name, "user_id"), true], ["use", "What is it for?", [["own", "For the teachers themselves"], ["students", "For teachers to give to students"]]],
-    ["title", "Title (optional)", null, true], ["notes", "Note to the teachers (optional)", null, true], ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 20 MB each", "file"]], "Send", async v => {
+    ["title", "Title (optional)", null, true], ["notes", "Note to the teachers (optional)", null, true], ["file", "PDF, Word, PowerPoint, Excel, images, MP3 or MP4, up to 50 MB each", "file"]], "Send", async v => {
     if (!v.files.length) { say("Add a file."); return false; }
     for (const [n, file] of v.files.entries()) {
       const path = `${school}/office/${stored(file.name)}`, bare = file.name.replace(/\.[^.]+$/, "");
@@ -1342,7 +1356,7 @@ async function contactsCard() {
 
 // ----- Principal: set the fees and follow the payments -----
 tabs.Fees = async function () {
-  const [students, classes, members, { balances, paid }] = await Promise.all([get("students"), get("classes"), get("members"), fees()]);
+  const [students, classes, members, { balances, history }] = await Promise.all([get("students"), get("classes"), get("members"), fees()]);
   const set = card("Set a fee");
   form(set, [["item", "What is it for? e.g. Tuition, Canteen, PTA"], ["amount", "Amount per student in GH₵"], ["who", "Who pays?", [["all", "Every student in the school"], ...opts(classes, x => x.name)]], ["due_on", "Due date (optional)", null, true]], "Set fee", v => {
     const who = enrolled(students).filter(x => v.who === "all" || x.class_id === v.who);
@@ -1373,7 +1387,7 @@ tabs.Fees = async function () {
   paymentSheet(students, classes, balances);
   if (members.some(m => m.role === "bursar" && m.active)) return;
   card("Recording payments").append(el("p", "Your school has no accountant or secretary account, so you can record payments here. Add one under People and this moves to them."));
-  recording(students, classes, balances, paid);
+  recording(students, classes, balances, history);
 };
 let current = "Classes", menu = tabs;
 // Each card takes only its own height, so the next one sits right under it instead of waiting for the tallest neighbour.

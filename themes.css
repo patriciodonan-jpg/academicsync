@@ -101,3 +101,4 @@ body.in{padding-bottom:80px}
 #receipt dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;margin:0;padding:16px 20px}#receipt dt{color:var(--muted);font-size:.9rem}#receipt dd{margin:0;text-align:right;font-weight:700;overflow-wrap:anywhere}
 .ractions{display:flex;gap:8px;padding:0 20px 20px}.ractions button{flex:1}
 @media print{body.printing>*:not(#receipt){display:none!important}body.printing{background:#fff!important}#receipt{position:static;margin:0 auto;border:1px solid #999;box-shadow:none;background:#fff!important;color:#000!important}#receipt *{color:#000!important}#receipt::backdrop{background:none}.ractions{display:none}}
+.row.reversed{opacity:.65}.row.reversed .sum strong{text-decoration:line-through}.receipt .foot .acts{display:flex;gap:8px;flex-wrap:wrap}
