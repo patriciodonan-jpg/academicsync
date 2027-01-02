@@ -676,7 +676,9 @@ async function openMarks(a) {
 // Typed answers in a quiz: the teacher gives marks where there is no accepted answer, and may change the others.
 async function markAnswers(a, students) {
   const [{ data: qs }, { data: keys }, { data: tries }] = await Promise.all([db.from("questions").select("*").eq("assessment_id", a.id).order("position"),
-    db.from("answer_keys").select("*"), db.from("attempts").select("*").eq("assessment_id", a.id)]);
+    db.from("answer_keys").select("*"), db.from("attempts").select("student_id,submitted_at,answers").eq("assessment_id", a.id)]);
+  const { data: hands } = await db.rpc("hand_marks", { a: a.id });
+  (tries || []).forEach(t => t.hand = (hands || []).find(h => h.student_id === t.student_id)?.hand);
   const typed = (qs || []).filter(q => q.kind === "text"), handed = (tries || []).filter(t => t.submitted_at);
   if (!typed.length) return;
   const c = card("Typed answers");
@@ -835,7 +837,7 @@ const studentTabs = {
   },
   async Quizzes() {
     const me = await myRecord();
-    const [all, subjects, { data: tries, error }] = await Promise.all([get("assessments"), get("subjects"), db.from("attempts").select("*")]);
+    const [all, subjects, { data: tries, error }] = await Promise.all([get("assessments"), get("subjects"), db.from("attempts").select("assessment_id,student_id,submitted_at")]);
     if (error) throw error;
     const c = card("Quizzes"), rows = all.filter(r => r.kind === "quiz" && r.published && r.class_id === me.class_id);
     if (!rows.length) c.append(el("small", "Nothing here yet."));
@@ -1221,7 +1223,7 @@ const localPhone = p => p.startsWith("+233") ? `0${p.slice(4, 6)} ${p.slice(6, 9
 const shownLogin = login => login.endsWith(PHONE) ? localPhone("+" + login.split("@")[0]) : login;
 function download(fileName, rows) {
   // A leading =, +, - or @ would run as a formula in a spreadsheet, so it is defused.
-  const cell = x => `"${String(x ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const cell = x => `"${String(x ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const a = el("a", null, { href: URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: fileName });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
