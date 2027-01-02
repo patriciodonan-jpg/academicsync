@@ -146,6 +146,7 @@ details.group>:not(summary){margin:0 8px 8px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="reports.js"></script>
 <script src="office.js"></script>
+<script src="backup.js"></script>
 <script>
 // The publishable key is meant to be public. The database rules decide who can see what.
 // Never put the service_role or secret key in this file.
@@ -1616,6 +1617,7 @@ const principalHome = async () => {
   rings.append(ring(here(rows.filter(r => r.day === today())), "In school today"), ring(billed ? Math.round(100 * (billed - due) / billed) : null, "Fees collected"));
   chartCard("At a glance", rings);
   await news();
+  backupCard();
 };
 Object.assign(tabs, { Home: principalHome });
 const order = (first, obj) => ({ Home: first, ...Object.fromEntries(Object.entries(obj).filter(([k]) => k !== "Home")) });
