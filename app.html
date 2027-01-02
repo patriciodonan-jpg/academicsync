@@ -144,6 +144,7 @@ details.group>:not(summary){margin:0 8px 8px}
 <main id="dash" hidden><nav id="tabs"></nav><div id="view"></div></main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="rows.js"></script>
 <script src="reports.js"></script>
 <script src="office.js"></script>
 <script src="backup.js"></script>
@@ -157,7 +158,7 @@ const store = installed ? window.localStorage : window.sessionStorage;
 // Noted before the client reads the link, and kept so that reloading does not skip it.
 if (/[#&]type=recovery(&|$)/.test(location.hash)) store.setItem("recovering", "1");
 const badLink = /[#&]error_code=/.test(location.hash);
-const db = supabase.createClient(SITE, KEY, { auth: { storage: store } });
+const db = supabase.createClient(SITE, KEY, { auth: { storage: store }, global: { fetch: allRows } });
 const $ = s => document.querySelector(s);
 let toast;
 const say = t => { clearTimeout(toast); $("#msg").textContent = t || ""; if (t && !t.endsWith("…")) toast = setTimeout(() => say(), t === "Saved." ? 2500 : 6000); };
@@ -1518,7 +1519,7 @@ function banner(tab) {
 
 // ----- Attendance -----
 async function register(filter) {
-  let q = db.from("attendance").select("*").eq("school_id", school).order("day", { ascending: false }).limit(1000);
+  let q = db.from("attendance").select("*").eq("school_id", school).gte("day", new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10)).order("day", { ascending: false });
   if (filter) q = q.eq(...filter);
   const { data, error } = await q; if (error) throw error; return data;
 }

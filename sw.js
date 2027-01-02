@@ -1,7 +1,7 @@
 // Keeps the app's own pages on the phone so it opens quickly. School data always comes live from the server.
-const SHELL = "academicsync-9";
+const SHELL = "academicsync-10";
 const LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
-const PAGES = ["/", "/app.html", "/themes.css", "/site.css", "/site.js", "/theme.js", "/reports.js", "/office.js", "/backup.js", "/pwa.js", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png"];
+const PAGES = ["/", "/app.html", "/themes.css", "/site.css", "/site.js", "/theme.js", "/reports.js", "/office.js", "/rows.js", "/backup.js", "/pwa.js", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(SHELL)
   .then(async c => { await c.addAll(PAGES); await c.add(new Request(LIBRARY, { mode: "cors" })).catch(() => {}); }).then(() => self.skipWaiting())));
